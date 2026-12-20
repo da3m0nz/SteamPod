@@ -4,6 +4,7 @@ node test.js
 node verify.js
 node test_frost.js
 node test_bench.js
+node test_groups.js
 [ -f engine/python.exe ] || python3 prepare.py
 [ -f engine/repak.exe ] || python3 resources.py
 python3 -B test_frost.py

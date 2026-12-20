@@ -25,19 +25,28 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 .listHead{font-size:13px;opacity:.78;padding-bottom:0}
 @media(prefers-color-scheme:dark){.entry[data-kind=yes] span:last-child{color:#8fdbac}.entry[data-kind=trial] span:last-child{color:#f8cd88}}
 #findGame{width:100%}#compatible{accent-color:var(--accent)}
+dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px solid var(--edge);border-radius:18px}dialog::backdrop{background:#16141288}textarea{width:100%;padding:10px;font:inherit;background:var(--glass);color:inherit;border-radius:10px}#original{white-space:pre-wrap;overflow-wrap:anywhere}#reviewDone{background:var(--accent);color:var(--on)}#review{accent-color:var(--accent)}
 </style>
 <header><svg width="44" height="44" viewBox="0 0 48 48"><rect width="48" height="48" rx="15" fill="var(--accent)"/><g stroke="var(--on)" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M14 15 Q24 17 34 15 Q39 16 40 32 Q39 39 31 30 H17 Q9 39 8 32 Q9 16 14 15Z"/><path d="M14 23h7m-3.5-3.5v7M29 24h.5m4-4h.5"/></g></svg><strong>SteamPod</strong><span>فارسی‌ساز</span><button id=quit>خروج</button></header>
 <section id=ai>
-<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
+<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option>translategemma:4b<option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
+<div class=row><label for=groupSize>اندازهٔ گروه</label><select id=groupSize><option value=1>تکی</option><option value=2>۲ دیالوگ</option><option value=4>۴ دیالوگ</option></select></div>
+<small>اگر ترتیب یا تعداد سطرها در گروه تغییر کند، سطرها جدا ترجمه می‌شوند. بهتر است متن‌های چندمتغیره را بازبینی کنی.</small>
+<div><label><input type=checkbox id=review> بازبینی سطرهای دارای چند نشانه پیش از نصب</label></div>
+<dialog id=reviewDialog><div class=row><h2>بازبینی نشانه‌های بازی</h2><span id=position></span></div>
+<p>بررسی کن نقش دکمه‌ها، عددها و نام‌ها در ترجمه عوض نشده باشد.</p>
+<p dir=ltr id=original></p><textarea id=revision rows=5 aria-label="اصلاح ترجمه"></textarea>
+<div id=reviewError role=alert></div><div class=actions><button id=reviewBack>قبلی</button><button id=reviewNext>بعدی</button><button id=reviewDone>تأیید همه و ادامه</button><button id=reviewCancel>لغو نصب</button></div></dialog>
 <div id=device>در حال شناسایی سخت‌افزار…</div>
 <div><span id=recommendation></span> <button id=pick dir=rtl title="انتخاب و راه‌اندازی مدل پیشنهادی" disabled></button></div>
+<div id=gemNote hidden>مدل TranslateGemma از دستور ترجمهٔ استاندارد استفاده می‌کند. لحن ممکن است رسمی باشد. در کارت ۴ گیگابایتی ممکن است بخشی از مدل روی پردازنده اجرا شود.</div>
 <div id=aiMsg role=status>در حال بررسی Ollama…</div>
 <div id=aiHint></div>
 <progress id=aiProgress hidden></progress>
 <div class=row><button id=prepare disabled>راه‌اندازی خودکار</button><button id=retry>بررسی دوباره</button></div>
 </section>
 <details class=setup><summary>آزمون سرعت ترجمه و تخمین زمان بازی</summary>
-<p>۱۲ نمونهٔ انگلیسی را با مدل‌های نصب‌شده مقایسه کن. آزمون فقط سرعت و حفظ نشانه‌ها را می‌سنجد. برای بررسی معنی، ترجمه‌ها را بخوان.</p>
+<p>۱۲ نمونهٔ انگلیسی را با مدل‌های نصب‌شده مقایسه کن. اگر گروه ۲ یا ۴تایی را انتخاب کنی، حالت تکی هم برای مقایسه اجرا می‌شود. آزمون فقط سرعت و حفظ نشانه‌ها را می‌سنجد. برای بررسی معنی، ترجمه‌ها را بخوان.</p>
 <label>تعداد کلمات انگلیسی <input type=number value=100000 min=1 max=10000000 id=wordCount dir=ltr></label>
 <div class=actions><button id=benchRun>مقایسهٔ مدل‌های نصب‌شده</button><button id=stopTest hidden>توقف آزمون</button></div>
 <div id=benchMsg role=status></div><div id=rates></div></details>
@@ -63,7 +72,7 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 <progress id=bar value=0 max=1></progress>
 <div id=status>زیرنویس انگلیسی با لحن محاوره‌ای ترجمه می‌شود.</div>
 <div id=preview></div>
-<div class=actions><button id=pause disabled>توقف</button><button id=save disabled>ذخیرهٔ فایل</button><button id=ass disabled>خروجی ASS با وزیرمتن</button></div>
+<div class=actions><button id=pause disabled>توقف پس از گروه</button><button id=save disabled>ذخیرهٔ فایل</button><button id=ass disabled>خروجی ASS با وزیرمتن</button></div>
 </section>
 <details class=setup><summary>راهنمای زیرنویس</summary>خروجی ASS برای آخرین فایل ترجمه‌شده است. نمایش فونت داخلی به پخش‌کننده بستگی دارد. در بازی، فونت را موتور بازی تعیین می‌کند.</details>
 <script>
@@ -145,7 +154,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
+let locked=['review','groupSize','benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -154,16 +163,15 @@ let bytes=new Uint8Array(await f.arrayBuffer());bom=bytes[0]==239&&bytes[1]==187
 let s=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
 ;[source,jobs]=parse(s,ext);output=source.slice();i=0;$('bar').max=jobs.length
 }
+const cache=new Map()
 while(i<jobs.length&&!stop){
-let k=jobs[i],orig=source[k],p=[],line=orig.trim().replace(tokens,t=>'@@'+(p.push(t)-1)+'@@')
-statusText('در حال ترجمهٔ سطر '+(i+1)+' از '+jobs.length)
-let res=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:$('game').value,line,context:i?source[jobs[i-1]]:''})})
-if(!res.ok)throw Error('اجرای Ollama و نصب مدل انتخابی را بررسی کن. کد '+res.status)
-let data=await res.json(),t=data.response?.trim()
-if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||(t.match(/@@\d+@@/g)||[]).join()!=p.map((_,n)=>'@@'+n+'@@').join())throw Error('ساختار خروجی در سطر '+(k/2+1)+' معتبر نبود. دوباره ادامه را بزن.')
-t=clean(t).replace(/@@(\d+)@@/g,(_,n)=>p[n])
-output[k]=orig.replace(/\S.*\S|\S/,()=>t)
-preview(orig,t);$('bar').value=++i;$('save').disabled=false
+ statusText('در حال ترجمهٔ سطر '+(i+1)+' از '+jobs.length)
+ const group=await chunkAt(i,jobs.length,n=>source[jobs[n]].trim(),tokens,$('game').value,i?source[jobs[i-1]]:'',cache)
+ for(let t of group){
+ let k=jobs[i],orig=source[k]
+ output[k]=orig.replace(/\S.*\S|\S/,()=>t)
+ preview(orig,t);$('bar').value=++i;$('save').disabled=false
+ }
 }
 $('ass').disabled=i!==jobs.length||/\.txt$/i.test(f.name);statusText(i==jobs.length?'ترجمهٔ فایل تمام شد.':'متوقف شد. سطرهای باقی‌مانده در خروجی انگلیسی‌اند.')
 }catch(e){statusText(e.message+' — '+(i||0)+' سطر ترجمه شد.')}
@@ -196,6 +204,12 @@ function displayRates(){
  let row=document.createElement('div'),name=document.createElement('bdi')
  name.dir='ltr';name.textContent=r.model;row.append(name)
  row.append(' · '+digits(Math.round(r.rate))+' کلمه در دقیقه · '+digits(r.ok)+' از '+digits(r.total)+' خروجی با ساختار درست')
+ let baseline=results.find(b=>b.id===r.id&&b.size===1)
+ if(baseline&&r.size>1){
+ let diff=Math.round(100*(r.rate/baseline.rate-1))
+ row.append(' · '+(diff?digits(Math.abs(diff))+'٪ '+(diff>0?'سریع‌تر':'کندتر')+' از تکی':'هم‌سرعت با تکی'))
+ }
+ if(r.retries)row.append(' · '+digits(r.retries)+' تلاش مجدد')
  if(n>0&&n<=10000000)row.append(' · حدود '+duration(60*n/r.rate))
  let details=document.createElement('details'),title=document.createElement('summary')
  title.textContent='دیدن ترجمه‌ها';details.append(title)
@@ -203,8 +217,113 @@ function displayRates(){
  row.append(details);box.append(row)
  }
 }
-async function trial(model,line){
- const r=await fetch('translate',{method:'POST',body:JSON.stringify({model,line,context:'',game:'SteamPod',benchmark:true})})
+// Shared by the UI and the reproducible benchmark.
+function asciiNums(s){return s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16))}
+function validPair(source,t){
+ if(!t||/[\r\n]/.test(t)||/(?:^|\s)(\S{2,})(?:\s+\1){4}/u.test(t))return false
+ let markers=s=>JSON.stringify(s.match(/@@\d+@@/g)||[])
+ if(markers(source)!==markers(t))return false
+ let nums=s=>JSON.stringify((asciiNums(s.replace(/@@\d+@@/g,'')).match(/\d+/g)||[]).sort())
+ return nums(source)===nums(t)
+}
+async function translateGroup(request,lines){
+ const runs=[]
+ async function call(items){
+ const grouped=items.length>1
+ let line=grouped?items.map((s,i)=>(i+1)+'. '+s).join('\n'):items[0]
+ const data=await request(line,items.length)
+ let raw=(data.response||'').trim().replace(/@@[۰-۹٠-٩]+@@/g,asciiNums)
+ runs.push({size:items.length,tokens:data.eval_count,seconds:data.total_duration/1e9})
+ if(data.done_reason==='length')return items.map(()=>null)
+ if(!grouped)return [validPair(line,raw)?raw:null]
+ const rows=raw.split(/\r?\n/).filter(t=>t.trim())
+ if(rows.length!==items.length)return items.map(()=>null)
+ let result=[]
+ for(let i=0;i<items.length;i++){
+ const m=rows[i].match(/^\s*([0-9۰-۹٠-٩]+)[.)٫]\s+(.+)$/)
+ if(!m||Number(asciiNums(m[1]))!==i+1)return items.map(()=>null)
+ let v=m[2].trim()
+ result.push(validPair(items[i],v)?v:null)
+ }
+ return result
+ }
+ const values=await call(lines)
+ if(lines.length>1)for(let i=0;i<values.length;i++){
+ if(!values[i])values[i]=(await call([lines[i]]))[0]
+ }
+ return {values,runs}
+}
+// End shared benchmark helpers.
+function reviewLines(original,translated,pattern){
+ if(!$('review').checked)return Promise.resolve(true)
+ const indices=[]
+ original.forEach((s,i)=>{if((s.match(pattern)||[]).length>1&&s!==translated[i])indices.push(i)})
+ if(!indices.length)return Promise.resolve(true)
+ return new Promise(resolve=>{
+  const dialog=$('reviewDialog'),overrides=new Map()
+  let at=0
+  function draw(){
+   const i=indices[at]
+   $('position').textContent=digits(at+1)+' از '+digits(indices.length)
+   $('original').textContent=original[i]
+   $('revision').value=overrides.get(i)??translated[i]
+   $('reviewBack').disabled=at===0
+   $('reviewNext').disabled=at===indices.length-1
+   $('reviewError').textContent=''
+  }
+  function save(){
+   const i=indices[at],v=$('revision').value
+   if(!v.trim()||JSON.stringify(v.match(pattern)||[])!==JSON.stringify(original[i].match(pattern)||[])||
+     JSON.stringify(asciiNums(v).match(/\d+/g)?.sort())!==JSON.stringify(asciiNums(original[i]).match(/\d+/g)?.sort())){
+    $('reviewError').textContent='ترتیب نشانه‌ها و اعداد اصلی را حفظ کن.';return false
+   }
+   overrides.set(i,v);return true
+  }
+  $('reviewBack').onclick=()=>{if(save()){at--;draw()}}
+  $('reviewNext').onclick=()=>{if(save()){at++;draw()}}
+  $('reviewDone').onclick=()=>{if(save()){for(const [i,v] of overrides)translated[i]=v;dialog.close('ok')}}
+  $('reviewCancel').onclick=()=>dialog.close('cancel')
+  dialog.onclose=()=>resolve(dialog.returnValue==='ok')
+  dialog.returnValue='cancel';draw();dialog.showModal()
+ })
+}
+function groupSize(){return [2,4].includes(Number($('groupSize').value))?Number($('groupSize').value):1}
+async function chunkAt(start,total,sourceAt,pattern,game,context,memory){
+ const inputs=[],work=new Map()
+ let length=0
+ for(let j=start;j<total&&inputs.length<groupSize();j++){
+  const original=sourceAt(j)
+  if(inputs.length&&length+original.length>650)break
+  length+=original.length
+  inputs.push(original)
+  if(memory.has(original)||work.has(original))continue
+  let tags=[]
+  let line=original.replace(pattern,t=>'@@'+(tags.push(t)-1)+'@@')
+  if(!/[a-z]/i.test(line)){memory.set(original,original);continue}
+  work.set(original,{tags,line})
+ }
+ if(work.size){
+  const jobs=Array.from(work.values())
+  const model=$('model').value
+  const send=async(line,count)=>{
+   const res=await fetch('translate',{method:'POST',body:JSON.stringify({model,line,count,game,context})})
+   if(!res.ok)throw Error('ارتباط با مدل برقرار نشد.')
+   return res.json()
+  }
+  const {values}=await translateGroup(send,jobs.map(j=>j.line))
+  let n=0
+  for(let [original,{tags}] of work){
+   let raw=values[n++]
+   if(!raw)throw Error('ساختار یا اعداد ترجمه معتبر نبود. مدل دیگری را امتحان کن.')
+   let translated=clean(raw).replace(/@@(\d+)@@/g,(_,i)=>tags[i])
+   if(JSON.stringify(translated.match(pattern)||[])!==JSON.stringify(tags))throw Error('نشانه‌های بازی تغییر کردند. این گروه ذخیره نشد.')
+   memory.set(original,translated)
+  }
+ }
+ return inputs.map(text=>memory.get(text))
+}
+async function trial(model,line,count=1){
+ const r=await fetch('translate',{method:'POST',body:JSON.stringify({model,line,context:'',game:'SteamPod',benchmark:true,count})})
  if(!r.ok)throw Error('اجرای مدل ممکن نشد.')
  return r.json()
 }
@@ -214,30 +333,31 @@ async function benchmark(){
  const message=t=>$('benchMsg').textContent=t
  $('stopTest').hidden=false
  let cancelled=false
- $('stopTest').onclick=()=>{cancelled=true;message('پس از این جمله متوقف می‌شود.')}
+ $('stopTest').onclick=()=>{cancelled=true;message('پس از این گروه متوقف می‌شود.')}
  try{
  const lines=await (await fetch('samples')).json()
  const words=lines.reduce((n,[s])=>n+s.split(/\s+/).length,0)
  const errors=[]
- for(let model of ['qwen3:1.7b','qwen3:4b-instruct','qwen3:8b']){
+ for(let model of ['translategemma:4b','qwen3:1.7b','qwen3:4b-instruct','qwen3:8b']){
  if(cancelled)break
  try{
  let res=await fetch('setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,start:false})})
  if((await res.json()).State!=='ready')continue
  message('آماده‌سازی '+model)
  await trial(model,'Good morning.')
- let start=performance.now(),examples=[],ok=0
- for(let [line] of lines){
- if(cancelled)break
- message(model+' · '+digits(examples.length+1)+' از '+digits(lines.length))
- let data=await trial(model,line),t=data.response?.trim()||''
- let valid=data.done_reason!=='length'&&t&&!/[\r\n]/.test(t)&&JSON.stringify(t.match(/@@\d+@@/g)||[])===JSON.stringify(line.match(/@@\d+@@/g)||[])
- if(valid)ok++
- examples.push([line,clean(t)])
+ for(let size of new Set([1,groupSize()])){
+ let start=performance.now(),examples=[],ok=0,retries=0
+ for(let n=0;n<lines.length&&!cancelled;n+=size){
+ message(model+' · گروه '+digits(size)+' · '+digits(n+1)+' از '+digits(lines.length))
+ const batch=lines.slice(n,n+size).map(x=>x[0])
+ const {values,runs}=await translateGroup((line,count)=>trial(model,line,count),batch)
+ retries+=runs.length-1
+ values.forEach((t,i)=>{if(t)ok++;examples.push([batch[i],t?clean(t):'خروجی نامعتبر'])})
  }
  if(cancelled)break
- results.push({model,examples,rate:words*60000/(performance.now()-start),ok,total:lines.length})
+ results.push({id:model,size,model:model+' × '+size,examples,rate:words*60000/(performance.now()-start),ok,total:lines.length,retries})
  displayRates()
+ }
  }catch{errors.push(model)}
  }
  let valid=results.filter(r=>r.ok===r.total).sort((a,b)=>b.rate-a.rate)
@@ -264,7 +384,8 @@ if(typeof window!=='undefined'){
 
 let preparing=false
 function paintAI({State:s,Done:n,Total:t,Detail:d}){
- const size={'qwen3:1.7b':'۱٫۴','qwen3:4b-instruct':'۲٫۵','qwen3:8b':'۵٫۲'}[$('model').value]
+ $('gemNote').hidden=$('model').value!=='translategemma:4b'
+ const size={'translategemma:4b':'۳٫۳','qwen3:1.7b':'۱٫۴','qwen3:4b-instruct':'۲٫۵','qwen3:8b':'۵٫۲'}[$('model').value]
  const msg={missing:'Ollama نصب نیست.',offline:'Ollama نصب شده و آمادهٔ اجراست.',model:'مدل انتخابی هنوز دانلود نشده.',ready:'مترجم آماده است.',download:'دریافت نصب‌کنندهٔ رسمی Ollama',install:'در حال نصب Ollama…',start:'در حال اجرای Ollama…',pull:'دریافت و بررسی فایل‌های مدل',conflict:'پاسخ سرویس محلی معتبر نیست. درگاه ۱۱۴۳۴ را بررسی کن.',busy:'راه‌اندازی در پنجرهٔ دیگری در حال اجراست.',error:'راه‌اندازی کامل نشد.'}
  let p=$('aiProgress')
  p.hidden=!['download','pull','install','start'].includes(s)
@@ -349,7 +470,7 @@ for(let el of [$('findGame'),$('compatible'),...Array.from($('gamesList').childr
 Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pressed',i===$('library').selectedIndex))
 for(let k of ['prepare','retry','pick','benchRun'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
-for(let k of ['scan','library','file','model','game','run','quit'])$(k).disabled=blocked
+for(let k of ['review','groupSize','scan','library','file','model','game','run','quit'])$(k).disabled=blocked
 $('archivePanel').hidden=!g?.Archive
 $('archiveRun').disabled=blocked||!g?.Archive||g.ArchiveInstalled
 $('archiveUndo').disabled=blocked||!g?.ArchiveInstalled
@@ -404,7 +525,7 @@ async function frostJob(undo,archive=false){
  busy=true;controls()
  if(!ok)return statusText('اول راه‌اندازی مترجم را تکمیل کن.')
  }
- let key=stamp+'-'+$('model').value
+ let key=stamp+'-'+$('model').value+(groupSize()===1?'':'-g'+groupSize())
  let values=await api('fpload',key)
  let memory=new Map()
  const cached=new Set(rows.slice(0,values.length).map(r=>r[1]))
@@ -412,30 +533,25 @@ async function frostJob(undo,archive=false){
  $('bar').max=rows.length
  $('report').textContent=digits(rows.length+' متن و '+fonts+' فونت سازگار پیدا شد.'+(skipped?' موارد خوانده‌نشده '+skipped:''))
  let save=()=>api('fpsave',key,{text:JSON.stringify(values)})
- let i=0
+ let i=values.length
+ for(let n=0;n<i;n++)memory.set(rows[n][1],values[n])
  try{
- for(let [id,s] of rows){
+ while(i<rows.length){
  if(stop)return statusText('متوقف شد. برای ادامه دوباره ترجمه را بزن.')
- let n=i++;$('bar').value=n
- if(n<values.length){memory.set(s,values[n]);continue}
- let tags=[],line=s.replace(fpTokens,t=>'@@'+(tags.push(t)-1)+'@@')
- let v=memory.get(s)
- if(!v&&/[a-z]/i.test(line)){
- statusText('ترجمهٔ متن '+i+' از '+rows.length)
- let res=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:glossary+' Concise menu labels, conversational dialogue. Keep every @@number@@ exactly in order.',line,context:'Localization key: '+id})})
- if(!res.ok)throw Error('اتصال به Ollama یا مدل انتخابی برقرار نشد.')
- let data=await res.json(),t=data.response?.trim()
- if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||(t.match(/@@\d+@@/g)||[]).join()!=tags.map((_,j)=>'@@'+j+'@@').join())throw Error('خروجی مدل برای '+id+' معتبر نبود. ترجمه را دوباره ادامه بده.')
- v=clean(t).replace(/@@(\d+)@@/g,(_,j)=>tags[j])
- if((v.match(fpTokens)||[]).join()!==tags.join())throw Error('نشانه‌ها تغییر کردند '+id)
+ statusText('ترجمهٔ متن '+(i+1)+' از '+rows.length)
+ let group=await chunkAt(i,rows.length,n=>rows[n][1],fpTokens,glossary+' Concise menu labels, conversational dialogue. Keep every @@number@@ exactly in order.','Localization key: '+rows[i][0],memory)
+ for(let v of group){
+ let s=rows[i][1]
+ values.push(v);i++;$('bar').value=i
  preview(s,v);statusText('ترجمهٔ متن '+i+' از '+rows.length+eta(s))
- }
- values.push(v||s);memory.set(s,v||s)
  if(i%100===0)await save()
+ }
  }
  }finally{await save()}
  if(stop)return statusText('ترجمه ذخیره شد.')
  $('pause').disabled=true;$('bar').value=i
+ if(!await reviewLines(rows.map(r=>r[1]),values,fpTokens))return statusText('نصب لغو شد. ترجمهٔ اولیه در حافظهٔ محلی باقی ماند.')
+ if($('review').checked)await save()
  statusText('در حال بازسازی و بررسی آرشیوها…')
  await api(prefix+'apply','',{text:JSON.stringify({stamp,values})})
  statusText('نصب شد. بازی را با زبان انگلیسی اجرا کن.')
@@ -459,25 +575,18 @@ let {lines,hash}=await api('read',file)
 let values=[],memory=new Map(),eta=timer(lines)
 $('pause').disabled=false
 $('bar').max=lines.length;$('bar').value=0
-for(let line of lines){
- if(stop)break
- let v=memory.get(line)
- if(!v){
- let tags=[]
- let text=line.replace(resourceTokens,t=>'@@'+(tags.push(t)-1)+'@@')
- let r=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:g.Name,line:text,context:lines[values.length-1]||''})})
- if(!r.ok)throw Error('ارتباط با مدل برقرار نشد.')
- let data=await r.json(),t=data.response?.trim()
- if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||JSON.stringify(t.match(/@@\d+@@/g)||[])!==JSON.stringify(tags.map((_,n)=>'@@'+n+'@@')))throw Error('نشانه‌های متن تغییر کردند. فایل جاری ذخیره نشد.')
- v=clean(t).replace(/@@(\d+)@@/g,(_,n)=>tags[n])
- if(JSON.stringify(v.match(resourceTokens)||[])!==JSON.stringify(tags))throw Error('ساختار ترجمه معتبر نیست.')
- memory.set(line,v)
- }
+while(values.length<lines.length&&!stop){
+ let group=await chunkAt(values.length,lines.length,n=>lines[n],resourceTokens,g.Name,lines[values.length-1]||'',memory)
+ for(let v of group){
+ let line=lines[values.length]
  values.push(v);preview(line,v)
  $('bar').value=values.length
  statusText('ترجمهٔ بخش '+values.length+' از '+lines.length+eta(line))
+ }
 }
 if(stop){statusText('متوقف شد. فایل جاری تغییر نکرد.');break}
+$('pause').disabled=true
+if(!await reviewLines(lines,values,resourceTokens)){stop=true;statusText('نصب فایل جاری لغو شد.');break}
 await api('apply',file,{hash,values})
 count++
 }

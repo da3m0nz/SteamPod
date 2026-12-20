@@ -302,7 +302,7 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 	fail := func(s string) { json.NewEncoder(w).Encode(map[string]string{"error": s}) }
 	switch op {
 	case "fpload", "fpsave":
-		if !regexp.MustCompile("^[a-f0-9]{64}-qwen3:(4b-instruct|8b|1[.]7b)$").MatchString(key) {
+		if !regexp.MustCompile("^[a-f0-9]{64}-(qwen3:(4b-instruct|8b|1[.]7b)|translategemma:4b)(-g[24])?$").MatchString(key) {
 			fail("مدل نامعتبر")
 			return
 		}

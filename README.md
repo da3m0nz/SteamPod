@@ -41,3 +41,15 @@ On Windows, SteamPod queries installed RAM and active video controllers with CIM
 Open the speed test to compare installed models without downloading others. It warms up each model and times 12 sequential English-to-Persian requests, including prompt handling. Only models that preserve all markers, avoid newlines and finish within 128 tokens enter the format-valid ranking. Read the translations to judge meaning. Enter an English word count for a rough extrapolation. During archive translation the remaining time is estimated from the observed rate on unique uncached strings.
 
 To reproduce the benchmark with a local Ollama server, install the models and run python benchmark/run.py 1.7b 4b-instruct 8b. Run python benchmark/score.py with sacrebleu installed for the optional single-reference chrF comparison. The samples are original test lines, not extracted game content.
+
+## Dialogue batches and TranslateGemma
+
+Choose one, two or four lines per request. Groups use numbered lines and a 650-character soft cap. SteamPod separates replies by line ID and retries individual requests if the numbering, count, placeholders or numeric values fail validation. It stops the file if a retry fails. Existing archive caches stay separate per model and group size. Enable review before installation to edit multi-marker entries. Validation cannot detect all semantic changes.
+
+TranslateGemma 4B uses Ollama's English-to-Persian translation prompt. It can be more formal than the Qwen prompt and does not consume the game glossary. Model weights are downloaded separately by Ollama. See https://ollama.com/library/translategemma for model details and terms.
+
+In the local speed panel, selecting two or four also tests single requests. Timings include retries. For raw results with the same UI parser, launch SteamPod and run Node 24 from the repository:
+
+    node benchmark/groups.js "<local SteamPod URL ending in />" translategemma:4b 1 2 4
+
+Replace the model with qwen3:4b-instruct for comparison. Set DIALOGUE=1 for the second dataset and use a different RESULT_DIR for each set. Keep the local URL private.
