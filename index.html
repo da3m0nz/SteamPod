@@ -14,7 +14,7 @@ select,input{flex:1}option{color:CanvasText;background:Canvas}button,summary{cur
 h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{margin:10px 0}details.setup{padding:10px 18px}
 #info,#status{font-size:14px}progress{width:100%;accent-color:var(--accent);height:9px}#preview{white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font-size:20px}#preview div:first-child{font-size:14px;opacity:.8}#preview:not(:empty){margin-top:14px;padding:16px;border-radius:14px;background:#151619;color:#fff}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#paths,code{unicode-bidi:isolate;direction:ltr;text-align:left}#report{unicode-bidi:plaintext;overflow-wrap:anywhere}
-#aiMsg{font-weight:bold;margin-top:10px}#aiMsg:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#be8025;margin-left:8px}#ai[data-state=ready] #aiMsg:before{background:#42a66b}#aiHint{font-size:14px;overflow-wrap:anywhere;margin:3px 0 10px}#prepare{background:var(--accent);color:var(--on)}#aiProgress{margin-bottom:12px}#ai .row{flex-wrap:wrap}#ai select{flex:0 1 165px}#ai[data-state=ready]{padding-block:12px}#ai[data-state=ready] #aiHint{display:none}
+#device{font-size:14px;margin-top:10px;unicode-bidi:isolate}#pick{padding:3px 10px;color:var(--accent)}#rates>div{padding:10px;border-top:1px solid var(--edge)}#rates details div{overflow-wrap:anywhere}#rates details div[dir=auto]:nth-child(odd){margin-bottom:10px}#aiMsg{font-weight:bold;margin-top:10px}#aiMsg:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#be8025;margin-left:8px}#ai[data-state=ready] #aiMsg:before{background:#42a66b}#aiHint{font-size:14px;overflow-wrap:anywhere;margin:3px 0 10px}#prepare{background:var(--accent);color:var(--on)}#aiProgress{margin-bottom:12px}#ai .row{flex-wrap:wrap}#ai select{flex:0 1 165px}#ai[data-state=ready]{padding-block:12px}#ai[data-state=ready] #aiHint{display:none}
 #gamesList{max-height:292px;overflow:auto;margin:8px 0 14px}
 .entry,.listHead{display:grid;width:100%;grid-template-columns:1.3fr 1fr 1.2fr;align-items:center;text-align:right;gap:6px;padding:10px;margin:4px 0}
 .entry[hidden]{display:none}.entry span{overflow-wrap:anywhere;text-align:right}
@@ -28,12 +28,19 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 </style>
 <header><svg width="44" height="44" viewBox="0 0 48 48"><rect width="48" height="48" rx="15" fill="var(--accent)"/><g stroke="var(--on)" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M14 15 Q24 17 34 15 Q39 16 40 32 Q39 39 31 30 H17 Q9 39 8 32 Q9 16 14 15Z"/><path d="M14 23h7m-3.5-3.5v7M29 24h.5m4-4h.5"/></g></svg><strong>SteamPod</strong><span>فارسی‌ساز</span><button id=quit>خروج</button></header>
 <section id=ai>
-<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option>qwen3:4b<option>qwen3:8b<option>qwen3:1.7b</select></div>
+<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
+<div id=device>در حال شناسایی سخت‌افزار…</div>
+<div><span id=recommendation></span> <button id=pick dir=rtl title="انتخاب و راه‌اندازی مدل پیشنهادی" disabled></button></div>
 <div id=aiMsg role=status>در حال بررسی Ollama…</div>
 <div id=aiHint></div>
 <progress id=aiProgress hidden></progress>
 <div class=row><button id=prepare disabled>راه‌اندازی خودکار</button><button id=retry>بررسی دوباره</button></div>
 </section>
+<details class=setup><summary>آزمون سرعت ترجمه و تخمین زمان بازی</summary>
+<p>۱۲ نمونهٔ انگلیسی را با مدل‌های نصب‌شده مقایسه کن. آزمون فقط سرعت و حفظ نشانه‌ها را می‌سنجد. برای بررسی معنی، ترجمه‌ها را بخوان.</p>
+<label>تعداد کلمات انگلیسی <input type=number value=100000 min=1 max=10000000 id=wordCount dir=ltr></label>
+<div class=actions><button id=benchRun>مقایسهٔ مدل‌های نصب‌شده</button><button id=stopTest hidden>توقف آزمون</button></div>
+<div id=benchMsg role=status></div><div id=rates></div></details>
 <nav><button id=tabsteam aria-selected=true>کتابخانهٔ استیم</button><button id=tabfile aria-selected=false>فایل شخصی</button></nav>
 <section id=steamview>
 <div class=row><h2>انتخاب بازی</h2><button id=scan>اسکن دوباره</button></div><div class=row style="margin-top:10px"><input id=findGame type=search placeholder="جست‌وجوی بازی یا موتور"><label><input type=checkbox id=compatible> فقط قابل ترجمه و آزمایشی</label></div>
@@ -138,7 +145,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
+let locked=['benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -166,9 +173,98 @@ $('save').onclick=()=>{
 let a=document.createElement('a');a.download=$('file').files[0].name.replace(/(\.\w+)$/,i==jobs.length?'.fa$1':'.partial$1')
 a.href=URL.createObjectURL(new Blob([bom?'\ufeff':'',...output]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 let list=[],busy=false
+let recommended='qwen3:1.7b',testing=false,results=[]
+async function loadHardware(){
+ try{
+ const h=await (await fetch('hardware')).json()
+ const gpu=h.GPU||{}
+ $('device').textContent=(h.RAM?digits(h.RAM)+' گیگابایت رم':'رم نامشخص')+' · '+(gpu.Name||'کارت گرافیک نامشخص')+(gpu.MiB?' · '+digits(Math.round(gpu.MiB/102.4)/10)+' گیگابایت حافظهٔ گرافیکی':'')
+ recommended=h.Suggested
+ }catch{$('device').textContent='مشخصات سیستم در دسترس نیست.'}
+ $('model').value=recommended
+ $('recommendation').textContent='پیشنهاد بر اساس رم و کارت گرافیک'
+ $('pick').textContent='راه‌اندازی '+recommended
+}
+function duration(seconds){
+ if(seconds>=3600)return digits((seconds/3600).toFixed(1).replace('.', '٫'))+' ساعت'
+ return digits(Math.ceil(seconds/60))+' دقیقه'
+}
+function displayRates(){
+ const n=Number($('wordCount').value)
+ let box=$('rates');box.replaceChildren()
+ for(let r of results){
+ let row=document.createElement('div'),name=document.createElement('bdi')
+ name.dir='ltr';name.textContent=r.model;row.append(name)
+ row.append(' · '+digits(Math.round(r.rate))+' کلمه در دقیقه · '+digits(r.ok)+' از '+digits(r.total)+' خروجی با ساختار درست')
+ if(n>0&&n<=10000000)row.append(' · حدود '+duration(60*n/r.rate))
+ let details=document.createElement('details'),title=document.createElement('summary')
+ title.textContent='دیدن ترجمه‌ها';details.append(title)
+ for(let [en,fa] of r.examples){for(let text of [en,fa]){let p=document.createElement('div');p.dir='auto';p.textContent=text;details.append(p)}}
+ row.append(details);box.append(row)
+ }
+}
+async function trial(model,line){
+ const r=await fetch('translate',{method:'POST',body:JSON.stringify({model,line,context:'',game:'SteamPod',benchmark:true})})
+ if(!r.ok)throw Error('اجرای مدل ممکن نشد.')
+ return r.json()
+}
+async function benchmark(){
+ if(busy||preparing||testing)return
+ testing=true;controls();results=[];displayRates()
+ const message=t=>$('benchMsg').textContent=t
+ $('stopTest').hidden=false
+ let cancelled=false
+ $('stopTest').onclick=()=>{cancelled=true;message('پس از این جمله متوقف می‌شود.')}
+ try{
+ const lines=await (await fetch('samples')).json()
+ const words=lines.reduce((n,[s])=>n+s.split(/\s+/).length,0)
+ const errors=[]
+ for(let model of ['qwen3:1.7b','qwen3:4b-instruct','qwen3:8b']){
+ if(cancelled)break
+ try{
+ let res=await fetch('setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,start:false})})
+ if((await res.json()).State!=='ready')continue
+ message('آماده‌سازی '+model)
+ await trial(model,'Good morning.')
+ let start=performance.now(),examples=[],ok=0
+ for(let [line] of lines){
+ if(cancelled)break
+ message(model+' · '+digits(examples.length+1)+' از '+digits(lines.length))
+ let data=await trial(model,line),t=data.response?.trim()||''
+ let valid=data.done_reason!=='length'&&t&&!/[\r\n]/.test(t)&&JSON.stringify(t.match(/@@\d+@@/g)||[])===JSON.stringify(line.match(/@@\d+@@/g)||[])
+ if(valid)ok++
+ examples.push([line,clean(t)])
+ }
+ if(cancelled)break
+ results.push({model,examples,rate:words*60000/(performance.now()-start),ok,total:lines.length})
+ displayRates()
+ }catch{errors.push(model)}
+ }
+ let valid=results.filter(r=>r.ok===r.total).sort((a,b)=>b.rate-a.rate)
+ let status=cancelled?'آزمون متوقف شد.':!results.length?'ابتدا یک مدل را راه‌اندازی کن.':!valid.length?'هیچ مدلی ساختار همهٔ جمله‌ها را حفظ نکرد.':valid.length===1?'تنها مدل با ساختار کامل '+valid[0].model:'سریع‌ترین مدل با ساختار کامل '+valid[0].model
+ message(status+(errors.length?' · خطای اجرا در '+errors.join('، '):''))
+ }catch(e){message(e.message)}
+ finally{testing=false;$('stopTest').hidden=true;controls()}
+}
+function timer(lines){
+ const work=new Set(lines.filter(s=>/[a-z]/i.test(s.replace(fpTokens,''))))
+ const t=performance.now()
+ let seen=0
+ return s=>{
+ if(work.delete(s))seen++
+ if(seen<5||!work.size)return ''
+ return ' · حدود '+duration((performance.now()-t)*work.size/(1000*seen))+' باقی مانده'
+ }
+}
+if(typeof window!=='undefined'){
+ $('pick').onclick=async()=>{$('model').value=recommended;await prepare(true)}
+ $('benchRun').onclick=benchmark
+ $('wordCount').oninput=displayRates
+}
+
 let preparing=false
 function paintAI({State:s,Done:n,Total:t,Detail:d}){
- const size={'qwen3:1.7b':'۱٫۴','qwen3:4b':'۲٫۵','qwen3:8b':'۵٫۲'}[$('model').value]
+ const size={'qwen3:1.7b':'۱٫۴','qwen3:4b-instruct':'۲٫۵','qwen3:8b':'۵٫۲'}[$('model').value]
  const msg={missing:'Ollama نصب نیست.',offline:'Ollama نصب شده و آمادهٔ اجراست.',model:'مدل انتخابی هنوز دانلود نشده.',ready:'مترجم آماده است.',download:'دریافت نصب‌کنندهٔ رسمی Ollama',install:'در حال نصب Ollama…',start:'در حال اجرای Ollama…',pull:'دریافت و بررسی فایل‌های مدل',conflict:'پاسخ سرویس محلی معتبر نیست. درگاه ۱۱۴۳۴ را بررسی کن.',busy:'راه‌اندازی در پنجرهٔ دیگری در حال اجراست.',error:'راه‌اندازی کامل نشد.'}
  let p=$('aiProgress')
  p.hidden=!['download','pull','install','start'].includes(s)
@@ -248,10 +344,10 @@ function filterGames(){
 }
 $('findGame').oninput=$('compatible').onchange=filterGames
 function controls(){
-let blocked=busy||preparing
+let blocked=busy||preparing||testing
 for(let el of [$('findGame'),$('compatible'),...Array.from($('gamesList').children||[])])el.disabled=blocked
 Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pressed',i===$('library').selectedIndex))
-for(let k of ['prepare','retry'])$(k).disabled=blocked
+for(let k of ['prepare','retry','pick','benchRun'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
 for(let k of ['scan','library','file','model','game','run','quit'])$(k).disabled=blocked
 $('archivePanel').hidden=!g?.Archive
@@ -311,6 +407,8 @@ async function frostJob(undo,archive=false){
  let key=stamp+'-'+$('model').value
  let values=await api('fpload',key)
  let memory=new Map()
+ const cached=new Set(rows.slice(0,values.length).map(r=>r[1]))
+ const eta=timer(rows.slice(values.length).map(r=>r[1]).filter(s=>!cached.has(s)))
  $('bar').max=rows.length
  $('report').textContent=digits(rows.length+' متن و '+fonts+' فونت سازگار پیدا شد.'+(skipped?' موارد خوانده‌نشده '+skipped:''))
  let save=()=>api('fpsave',key,{text:JSON.stringify(values)})
@@ -330,7 +428,7 @@ async function frostJob(undo,archive=false){
  if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||(t.match(/@@\d+@@/g)||[]).join()!=tags.map((_,j)=>'@@'+j+'@@').join())throw Error('خروجی مدل برای '+id+' معتبر نبود. ترجمه را دوباره ادامه بده.')
  v=clean(t).replace(/@@(\d+)@@/g,(_,j)=>tags[j])
  if((v.match(fpTokens)||[]).join()!==tags.join())throw Error('نشانه‌ها تغییر کردند '+id)
- preview(s,v)
+ preview(s,v);statusText('ترجمهٔ متن '+i+' از '+rows.length+eta(s))
  }
  values.push(v||s);memory.set(s,v||s)
  if(i%100===0)await save()
@@ -358,7 +456,7 @@ if(stop)break
 $('report').textContent=(count+1)+' / '+files.length+' — '+file
 if(undo){try{await api('restore',file);count++}catch{fail++}continue}
 let {lines,hash}=await api('read',file)
-let values=[],memory=new Map()
+let values=[],memory=new Map(),eta=timer(lines)
 $('pause').disabled=false
 $('bar').max=lines.length;$('bar').value=0
 for(let line of lines){
@@ -377,7 +475,7 @@ for(let line of lines){
  }
  values.push(v);preview(line,v)
  $('bar').value=values.length
- statusText('ترجمهٔ بخش '+values.length+' از '+lines.length)
+ statusText('ترجمهٔ بخش '+values.length+' از '+lines.length+eta(line))
 }
 if(stop){statusText('متوقف شد. فایل جاری تغییر نکرد.');break}
 await api('apply',file,{hash,values})
@@ -391,6 +489,6 @@ $('pause').disabled=true;await scan()
 $('auto').onclick=()=>batch(false)
 $('restore').onclick=()=>batch(true)
 if(typeof window!=='undefined'){
-scan().then(()=>prepare(false))
+loadHardware().then(scan).then(()=>prepare(false))
 }else scan()
 </script></html>

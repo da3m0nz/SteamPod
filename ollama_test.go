@@ -16,7 +16,7 @@ func TestBootstrap(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/tags":
 			if installed {
-				io.WriteString(w, `{"models":[{"name":"qwen3:4b"}]}`)
+				io.WriteString(w, `{"models":[{"name":"qwen3:4b-instruct"}]}`)
 			} else {
 				io.WriteString(w, `{"models":[]}`)
 			}
@@ -28,11 +28,11 @@ func TestBootstrap(t *testing.T) {
 	}))
 	defer s.Close()
 	ctx := context.Background()
-	if probe(ctx, s.URL, "qwen3:4b") != "model" {
+	if probe(ctx, s.URL, "qwen3:4b-instruct") != "model" {
 		t.Fatal("missing")
 	}
 	var progress event
-	if pull(ctx, s.URL, "qwen3:4b", func(e event) { progress = e }) != nil || progress.Done != 44 || probe(ctx, s.URL, "qwen3:4b") != "ready" {
+	if pull(ctx, s.URL, "qwen3:4b-instruct", func(e event) { progress = e }) != nil || progress.Done != 44 || probe(ctx, s.URL, "qwen3:4b-instruct") != "ready" {
 		t.Fatal("pull")
 	}
 	if probe(ctx, s.URL, "qwen3:8b") != "model" {

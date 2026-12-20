@@ -33,3 +33,11 @@ Steam app IDs 1054490 (Wingspan) and 1601580 (Frostpunk 2) select the Unity and 
 * Checkpoint storage is local. No original game content is bundled. One compatible table or font is insufficient evidence of complete coverage. UI alignment, line wrapping and coverage need in-game verification.
 
 Build preparation downloads [UnityPy](https://github.com/K0lb3/UnityPy) and [repak](https://github.com/trumank/repak) with their licenses. The reference for the LocRes format is [UnrealLocres](https://github.com/akintos/UnrealLocres). On Linux, test_archives.py requires UnityPy 1.23.0 and REPAK pointing to the Linux repak CLI.
+
+## Hardware and speed
+
+On Windows, SteamPod queries installed RAM and active video controllers with CIM, driver memory fields and NVIDIA's nvidia-smi if present. No device metadata is sent to a remote service. Selection is a memory heuristic. A 32 GiB RAM / 4 GiB GTX 1050 Ti configuration suggests qwen3:4b-instruct. This explicit tag avoids the thinking-only model currently resolved by qwen3:4b. Setup downloads a selected model only when needed.
+
+Open the speed test to compare installed models without downloading others. It warms up each model and times 12 sequential English-to-Persian requests, including prompt handling. Only models that preserve all markers, avoid newlines and finish within 128 tokens enter the format-valid ranking. Read the translations to judge meaning. Enter an English word count for a rough extrapolation. During archive translation the remaining time is estimated from the observed rate on unique uncached strings.
+
+To reproduce the benchmark with a local Ollama server, install the models and run python benchmark/run.py 1.7b 4b-instruct 8b. Run python benchmark/score.py with sacrebleu installed for the optional single-reference chrF comparison. The samples are original test lines, not extracted game content.

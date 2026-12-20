@@ -22,7 +22,7 @@ const setupSHA = "60604424688d1f4faf091db6fc83b7c995124f2f5880ef49385108cd8fad24
 const setupSize = 2108669680
 
 var setupLock sync.Mutex
-var models = map[string]bool{"qwen3:1.7b": true, "qwen3:4b": true, "qwen3:8b": true}
+var models = map[string]bool{"qwen3:1.7b": true, "qwen3:4b-instruct": true, "qwen3:8b": true}
 var localHTTP = &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type event struct {
