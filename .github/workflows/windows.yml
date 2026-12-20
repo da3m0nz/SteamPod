@@ -31,6 +31,7 @@ jobs:
           node test_frost.js
           node test_bench.js
           node test_groups.js
+          node test_memory.js
           python prepare.py
           ./engine/python.exe -I -B test_frost.py
           ./engine/python.exe -I -B test_archives.py

@@ -32,6 +32,8 @@ dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px 
 <div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option selected>translategemma:4b<option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
 <div class=row><label for=groupSize>اندازهٔ گروه</label><select id=groupSize><option value=1>تکی</option><option value=2 selected>۲ دیالوگ</option><option value=4>۴ دیالوگ</option></select></div>
 <small>اگر ترتیب یا تعداد سطرها در گروه تغییر کند، سطرها جدا ترجمه می‌شوند. بهتر است متن‌های چندمتغیره را بازبینی کنی.</small>
+<label><input type=checkbox id=skipMemory> اجرای این ترجمه بدون فرهنگ و حافظهٔ بازی</label>
+<details><summary id=termInfo>حافظه و اصطلاحات بازی</summary><div>معادل‌ها و ترجمه‌ها روی همین دستگاه ذخیره می‌شن. استخراج خودکار ممکنه اشتباه کنه.</div><div id=termList dir=auto style="white-space:pre-line;max-height:220px;overflow:auto"></div></details>
 <div><label><input type=checkbox id=review> بازبینی سطرهای دارای چند نشانه پیش از نصب</label></div>
 <dialog id=reviewDialog><div class=row><h2>بازبینی نشانه‌های بازی</h2><span id=position></span></div>
 <p>بررسی کن نقش دکمه‌ها، عددها و نام‌ها در ترجمه عوض نشده باشد.</p>
@@ -154,7 +156,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['review','groupSize','benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
+let locked=['skipMemory','review','groupSize','benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -163,7 +165,9 @@ let bytes=new Uint8Array(await f.arrayBuffer());bom=bytes[0]==239&&bytes[1]==187
 let s=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
 ;[source,jobs]=parse(s,ext);output=source.slice();i=0;$('bar').max=jobs.length
 }
-const cache=new Map()
+const name=$('game').value.trim()
+if(!name){$('termInfo').textContent='برای ذخیرهٔ حافظه، نام بازی را وارد کن.';$('termList').textContent=''}
+const cache=name?await gameMemory(name,jobs.map(n=>source[n].trim()),tokens,'manual'):new Map()
 while(i<jobs.length&&!stop){
  statusText('در حال ترجمهٔ سطر '+(i+1)+' از '+jobs.length)
  const group=await chunkAt(i,jobs.length,n=>source[jobs[n]].trim(),tokens,$('game').value,i?source[jobs[i-1]]:'',cache)
@@ -173,6 +177,7 @@ while(i<jobs.length&&!stop){
  preview(orig,t);$('bar').value=++i;$('save').disabled=false
  }
 }
+await cache.save?.()
 $('ass').disabled=i!==jobs.length||/\.txt$/i.test(f.name);statusText(i==jobs.length?'ترجمهٔ فایل تمام شد.':'متوقف شد. سطرهای باقی‌مانده در خروجی انگلیسی‌اند.')
 }catch(e){statusText(e.message+' — '+(i||0)+' سطر ترجمه شد.')}
 finally{controls();$('pause').disabled=true}
@@ -324,6 +329,106 @@ function reviewLines(original,translated,pattern){
   dialog.returnValue='cancel';draw();dialog.showModal()
  })
 }
+function findTerms(game,lines,pattern){
+ const seeds={
+  frostpunk:{generator:'ژنراتور',coal:'زغال‌سنگ',hope:'امید',discontent:'نارضایتی','steam core':'هستهٔ بخار'},
+  'frostpunk 2':{generator:'ژنراتور',coal:'زغال‌سنگ',heatstamps:'مُهر گرما',trust:'اعتماد',tension:'تنش'},
+  wingspan:{nectar:'شهد',habitat:'زیستگاه',flock:'دستهٔ پرندگان',wetlands:'تالاب'}
+ }[game.trim().toLowerCase()]||{}
+ const counts=new Map(),known=new Map()
+ const skip=/^(?:The|That|If|When|You|Your|My|We|Go|Do|I|It|A|An|This|They|He|She|Our|No|Yes|All|New Game|Save Game|Load Game|Press|Hold|Open|Close|Cancel|Take|Return|Leave|Help|Use|Start|Stop|Warning|Please|Find|Keep|Enter|Get|Build|Visit)$/i
+ const seedPatterns=Object.entries(seeds).map(([k,v])=>[k,v,new RegExp('\\b'+k+'\\b','i')])
+ for(const raw of new Set(lines)){
+  const s=raw.replace(pattern,' ')
+  for(const [k,v,re] of seedPatterns)if(!known.has(k)&&re.test(s))known.set(k,v)
+  const seen=new Set()
+  for(const m of s.matchAll(/\b[A-Z][a-z]{2,}(?: [A-Z][a-z]{2,}){0,3}\b/g)){
+   let words=m[0].split(' ')
+   while(words.length&&skip.test(words[0]))words.shift()
+   const term=words.join(' ')
+   if(!term||skip.test(term)||(!m.index&&words.length===1&&m[0]===term)||Object.hasOwn(seeds,term.toLowerCase()))continue
+   seen.add(term)
+  }
+  for(const term of seen)counts.set(term,(counts.get(term)||0)+1)
+ }
+ return {known,candidates:[...counts].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).map(([s])=>s)}
+}
+async function gameMemory(game,lines,pattern,kind){
+ const model=$('model').value
+ if($('skipMemory').checked){
+  $('termInfo').textContent='حافظهٔ بازی غیرفعال است.'
+  $('termList').textContent=''
+  const local=new Map()
+  local.save=async()=>{}
+  return local
+ }
+ const key=JSON.stringify([kind,game.trim().toLowerCase(),model,groupSize()])
+ const saved=await api('tmread',key)
+ const {known,candidates}=findTerms(game,lines,pattern)
+ const terms=new Map((saved.terms||[]).filter(([k,v])=>/^[a-zA-Z ]+$/.test(k)&&typeof v==='string'&&v.trim()))
+ for(const [s,t] of known)terms.set(s,t)
+ const pending=candidates.filter(s=>!terms.has(s)).slice(0,128)
+ for(let i=0;i<pending.length;i+=groupSize()){
+  if(stop)throw Error('استخراج اصطلاحات متوقف شد.')
+  const batch=pending.slice(i,i+groupSize())
+  statusText('استخراج اصطلاحات '+(i+1)+' از '+pending.length)
+  const {values}=await translateGroup(async(line,count)=>{
+   const res=await fetch('translate',{method:'POST',body:JSON.stringify({model,line,count,game,context:'Game terminology'})})
+   if(!res.ok)throw Error('دریافت معادل اصطلاحات انجام نشد.')
+   return res.json()
+  },batch,model)
+  values.forEach((t,j)=>{
+   const fa=t&&clean(t.replace(/[.。]$/,'').trim())
+   if(fa&&/^[\p{Script=Arabic}\p{M}‌ ]{2,60}$/u.test(fa))terms.set(batch[j],fa)
+  })
+ }
+ const mem=new Map(saved.entries||[])
+ mem.terms=terms
+ mem.mask=terms.size?new RegExp(pattern.source+'|\\b(?:'+[...terms.keys()].filter(s=>/^[a-zA-Z ]+$/.test(s)).sort((a,b)=>b.length-a.length).map(k=>k===k.toLowerCase()?k.replace(/[a-z]/g,c=>'['+c+c.toUpperCase()+']'):k).join('|')+')\\b','g'):pattern
+ mem.lookup=s=>terms.get(s)||terms.get(s.toLowerCase())
+ mem.save=async(original=[],translated=[])=>{
+  original.forEach((s,i)=>mem.set(s,translated[i]))
+  await api('tmwrite',key,{text:JSON.stringify({terms:[...terms],entries:[...mem]})})
+ }
+ for(const [s,t] of mem){
+  if(typeof s!=='string'||typeof t!=='string'||JSON.stringify(s.match(pattern))!==JSON.stringify(t.match(pattern))){mem.delete(s);continue}
+  for(const word of s.match(mem.mask)||[]){
+   const fa=mem.lookup(word)
+   if(fa&&!t.includes(fa)){mem.delete(s);break}
+  }
+ }
+ const hits=new Set(lines.filter(s=>mem.has(s))).size
+ $('termInfo').textContent=game+' · '+digits(terms.size)+' اصطلاح · '+digits(hits)+' متن در حافظه'
+ $('termList').textContent=[...terms].map(([en,fa])=>en+' — '+fa).join('\n')
+ return mem
+}
+// Keep the entire English sentence visible to the model. Only replace
+// unambiguous, whole translation variants before considering a second call.
+function consistent(line,raw,memory){
+ if(!memory.mask||!raw)return raw
+ const variants={
+  generator:/دستگاه تولید برق|مولد برق|مولد|دستگاه|Generator/giu,
+  coal:/زغال سنگ|ذغال سنگ|ذغال‌سنگ|ذغال|زغال|Coal/giu,
+  'steam core':/هسته[ٔ‌یِ]* (?:Steam|بخار)|Steam Core/giu,
+  wetlands:/مناطق مرطوب|Wetlands/giu
+ }
+ const required=new Map()
+ for(const term of line.match(memory.mask)||[]){
+  const fa=memory.lookup(term)
+  if(fa)required.set(term,(required.get(term)||0)+1)
+ }
+ for(const [term,count] of required){
+  const fa=memory.lookup(term)
+  if(raw.split(fa).length-1>=count)continue
+  const key=term.toLowerCase()
+  let variant=Object.hasOwn(variants,key)?variants[key].source:term
+  if(key==='generator'&&/\b(device|machine|equipment)\b/i.test(line))variant='Generator'
+  const matches=new RegExp('(?<![\\p{L}\\p{M}‌])(?:'+variant+')(?![\\p{L}\\p{M}‌])','giu')
+  if((raw.match(matches)||[]).length===count)raw=raw.replace(matches,()=>fa)
+ }
+ for(const [term,count] of required)if(raw.split(memory.lookup(term)).length-1<count)return null
+ return raw
+}
 function groupSize(){return [2,4].includes(Number($('groupSize').value))?Number($('groupSize').value):1}
 async function chunkAt(start,total,sourceAt,pattern,game,context,memory){
  const inputs=[],work=new Map()
@@ -337,6 +442,8 @@ async function chunkAt(start,total,sourceAt,pattern,game,context,memory){
   let tags=[]
   let line=original.replace(pattern,t=>'@@'+(tags.push(t)-1)+'@@')
   if(!/[a-z]/i.test(line)){memory.set(original,original);continue}
+  const exact=memory.lookup?.(line)
+  if(exact){memory.set(original,exact);continue}
   work.set(original,{tags,line})
  }
  if(work.size){
@@ -349,11 +456,18 @@ async function chunkAt(start,total,sourceAt,pattern,game,context,memory){
   }
   const {values}=await translateGroup(send,jobs.map(j=>j.line),model)
   let n=0
-  for(let [original,{tags}] of work){
+  for(let [original,{tags,line}] of work){
    let raw=values[n++]
    if(!raw)throw Error('ساختار یا اعداد ترجمه معتبر نبود. مدل دیگری را امتحان کن.')
-   let translated=clean(raw).replace(/@@(\d+)@@/g,(_,i)=>tags[i])
-   if(JSON.stringify(translated.match(pattern)||[])!==JSON.stringify(tags))throw Error('نشانه‌های بازی تغییر کردند. این گروه ذخیره نشد.')
+   let normalized=consistent(line,clean(raw),memory)
+   if(!normalized){
+    const mixed=line.replace(memory.mask,t=>memory.lookup(t)||t)
+    const retry=(await translateGroup(send,[mixed],model)).values[0]
+    normalized=retry&&consistent(line,clean(retry),memory)
+    if(!normalized)throw Error('معادل اصطلاحات تأیید نشد. این سطر را بررسی کن یا بدون فرهنگ بازی دوباره اجرا کن. '+original)
+   }
+   let translated=normalized.replace(/@@(\d+)@@/g,(_,i)=>tags[i])
+   if(JSON.stringify(translated.match(pattern)||[])!==JSON.stringify(original.match(pattern)||[]))throw Error('نشانه‌های بازی تغییر کردند. این گروه ذخیره نشد.')
    memory.set(original,translated)
   }
  }
@@ -507,7 +621,7 @@ for(let el of [$('findGame'),$('compatible'),...Array.from($('gamesList').childr
 Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pressed',i===$('library').selectedIndex))
 for(let k of ['prepare','retry','pick','benchRun'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
-for(let k of ['review','groupSize','scan','library','file','model','game','run','quit'])$(k).disabled=blocked
+for(let k of ['skipMemory','review','groupSize','scan','library','file','model','game','run','quit'])$(k).disabled=blocked
 $('archivePanel').hidden=!g?.Archive
 $('archiveRun').disabled=blocked||!g?.Archive||g.ArchiveInstalled
 $('archiveUndo').disabled=blocked||!g?.ArchiveInstalled
@@ -562,9 +676,15 @@ async function frostJob(undo,archive=false){
  busy=true;controls()
  if(!ok)return statusText('اول راه‌اندازی مترجم را تکمیل کن.')
  }
- let key=($('model').value==='translategemma:4b'?'spoken1-':'')+stamp+'-'+$('model').value+(groupSize()===1?'':'-g'+groupSize())
+ let key=($('skipMemory').checked?'plain1-':'terms1-')+stamp+'-'+$('model').value+(groupSize()===1?'':'-g'+groupSize())
  let values=await api('fpload',key)
- let memory=new Map()
+ let memory=await gameMemory(game.Name,rows.map(r=>r[1]),fpTokens,'archive')
+ if(memory.terms){
+  // Do not mix a previous checkpoint with a newly learned vocabulary.
+  const invalid=values.findIndex((v,i)=>consistent(rows[i][1],v,memory)!==v)
+  if(invalid>=0)values.length=invalid
+  await memory.save()
+ }
  const cached=new Set(rows.slice(0,values.length).map(r=>r[1]))
  const eta=timer(rows.slice(values.length).map(r=>r[1]).filter(s=>!cached.has(s)))
  $('bar').max=rows.length
@@ -588,6 +708,7 @@ async function frostJob(undo,archive=false){
  if(stop)return statusText('ترجمه ذخیره شد.')
  $('pause').disabled=true;$('bar').value=i
  if(!await reviewLines(rows.map(r=>r[1]),values,fpTokens))return statusText('نصب لغو شد. ترجمهٔ اولیه در حافظهٔ محلی باقی ماند.')
+ await memory.save(rows.map(r=>r[1]),values)
  if($('review').checked)await save()
  statusText('در حال بازسازی و بررسی آرشیوها…')
  await api(prefix+'apply','',{text:JSON.stringify({stamp,values})})
@@ -604,12 +725,22 @@ if(!undo&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await p
 busy=true;controls();stop=false;let count=0,fail=0
 $('game').value=g.Name
 try{
+let memory
+if(!undo){
+ const all=[]
+ for(const file of files){
+  if(stop)throw Error('بررسی لغو شد.')
+  const {lines}=await api('read',file)
+  for(const line of lines)all.push(line)
+ }
+ memory=await gameMemory(g.Name,all,resourceTokens,'steam')
+}
 for(let file of files){
 if(stop)break
 $('report').textContent=(count+1)+' / '+files.length+' — '+file
 if(undo){try{await api('restore',file);count++}catch{fail++}continue}
 let {lines,hash}=await api('read',file)
-let values=[],memory=new Map(),eta=timer(lines)
+let values=[],eta=timer(lines)
 $('pause').disabled=false
 $('bar').max=lines.length;$('bar').value=0
 while(values.length<lines.length&&!stop){
@@ -624,6 +755,7 @@ while(values.length<lines.length&&!stop){
 if(stop){statusText('متوقف شد. فایل جاری تغییر نکرد.');break}
 $('pause').disabled=true
 if(!await reviewLines(lines,values,resourceTokens)){stop=true;statusText('نصب فایل جاری لغو شد.');break}
+await memory.save(lines,values)
 await api('apply',file,{hash,values})
 count++
 }

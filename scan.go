@@ -237,6 +237,29 @@ func steam(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid", 400)
 		return
 	}
+	if q.Op == "tmread" || q.Op == "tmwrite" {
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "SteamPodCache", "memory-v1")
+		path := filepath.Join(dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(q.File))))
+		if q.Op == "tmread" {
+			b, err := os.ReadFile(path)
+			if os.IsNotExist(err) {
+				io.WriteString(w, "{}")
+				return
+			}
+			if err != nil || !json.Valid(b) {
+				http.Error(w, "memory", 500)
+				return
+			}
+			w.Write(b)
+			return
+		}
+		if !json.Valid([]byte(q.Text)) || os.MkdirAll(dir, 0700) != nil || replace(path, []byte(q.Text)) != nil {
+			http.Error(w, "memory", 500)
+			return
+		}
+		io.WriteString(w, "{}")
+		return
+	}
 	if q.Op == "scan" {
 		library = scan(roots())
 		json.NewEncoder(w).Encode(library)
@@ -302,7 +325,7 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 	fail := func(s string) { json.NewEncoder(w).Encode(map[string]string{"error": s}) }
 	switch op {
 	case "fpload", "fpsave":
-		if !regexp.MustCompile("^(spoken1-)?[a-f0-9]{64}-(qwen3:(4b-instruct|8b|1[.]7b)|translategemma:4b)(-g[24])?$").MatchString(key) {
+		if !regexp.MustCompile("^(spoken1-|terms1-|plain1-)?[a-f0-9]{64}-(qwen3:(4b-instruct|8b|1[.]7b)|translategemma:4b)(-g[24])?$").MatchString(key) {
 			fail("مدل نامعتبر")
 			return
 		}

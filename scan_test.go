@@ -1,8 +1,10 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +48,29 @@ func TestSteam(t *testing.T) {
 	original, _ := os.ReadFile(p)
 	if string(original) != s {
 		t.Fatal("restore")
+	}
+}
+
+func TestGameMemory(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	call := func(data string) (int, string) {
+		w := httptest.NewRecorder()
+		steam(w, httptest.NewRequest("POST", "/steam", strings.NewReader(data)))
+		return w.Code, w.Body.String()
+	}
+	if code, _ := call(`{"op":"tmwrite","file":"../one","text":"[1]"}`); code != 200 {
+		t.Fatal(code)
+	}
+	if _, v := call(`{"op":"tmread","file":"two"}`); v != "{}" {
+		t.Fatal(v)
+	}
+	if _, v := call(`{"op":"tmread","file":"../one"}`); v != "[1]" {
+		t.Fatal(v)
+	}
+	if code, _ := call(`{"op":"tmwrite","file":"../one","text":"{"}`); code == 200 {
+		t.Fatal("accepted invalid JSON")
+	}
+	if _, v := call(`{"op":"tmread","file":"../one"}`); v != "[1]" {
+		t.Fatal(v)
 	}
 }

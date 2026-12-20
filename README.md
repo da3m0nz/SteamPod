@@ -53,3 +53,11 @@ In the local speed panel, selecting two or four also tests single requests. Timi
     node benchmark/groups.js "<local SteamPod URL ending in />" translategemma:4b 1 2 4
 
 Replace the model with qwen3:4b-instruct for comparison. Set DIALOGUE=1 for the second dataset and use a different RESULT_DIR for each set. Keep the local URL private.
+
+## Per-game terminology and translation memory
+
+For a named manual import, installed Steam resources or supported archives, SteamPod stores English source lines, exact Persian translations and glossary pairs locally in `%LOCALAPPDATA%\SteamPodCache\memory-v1`. Clear that folder with the app closed to forget those pairs. Archive progress is stored separately. Storage is scoped by game name, import route, model and batch size. Use the bypass checkbox for ambiguous dialogue or a clean run. Leave manual game name blank for session-only translation.
+
+The scanner checks all readable English lines in a job before translating. It detects repeated English capitalized names in distinct lines and proposes up to 128 new entries per pass, plus built-in terminology for Frostpunk, Frostpunk 2 and Wingspan. Excluded tokens are not learned. Open the glossary disclosure for the actual pairs. SteamPod keeps full sentences visible to the translator, normalizes supported alternatives and retries unresolved lines with the Persian terms in place. A remaining mismatch blocks the current file. Names, grammatical forms, context and ambiguous words still need review. The same source string in different scenes can have different meanings.
+
+To reproduce the terminology benchmark start SteamPod with an isolated LOCALAPPDATA, then run `node benchmark/memory.js <loopback-url> baseline cold warm` with an empty result directory in RESULT_DIR and a new TM_KEY per trial. The twelve synthetic English lines use a Frostpunk profile. The timer includes glossary extraction, lookup, local storage, inference and retries. Model loading, file discovery and game installation are excluded.
