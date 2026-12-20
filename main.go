@@ -37,6 +37,8 @@ func main() {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
 		switch r.URL.Path {
+		case "/" + key + "/setup":
+			setup(w, r)
 		case "/" + key + "/font.ttf":
 			w.Header().Set("Content-Type", "font/ttf")
 			w.Write(font)
