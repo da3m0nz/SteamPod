@@ -28,6 +28,9 @@ jobs:
           go test main.go scan.go scan_test.go
           node test.js
           node verify.js
+          node test_frost.js
+          python prepare.py
+          ./engine/python.exe -I -B test_frost.py
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go
       - name: Package and test installation
         shell: pwsh
@@ -40,6 +43,8 @@ jobs:
           $dir = "$env:LOCALAPPDATA\SteamPod"
           $p = Start-Process .\dist\SteamPod-Setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -or ((Get-FileHash "$dir\SteamPod.exe").Hash -ne (Get-FileHash SteamPod.exe).Hash)) { throw "Install failed" }
+          '{}' | & "$dir\engine\python.exe" -I -B "$dir\engine\frost.py" "$env:RUNNER_TEMP" fpread | ConvertFrom-Json | Out-Null
+          if ($LASTEXITCODE) { throw "Frostpunk module failed" }
           Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
           if (Test-Path "$dir\SteamPod.exe") { throw "Removal failed" }
       - uses: actions/upload-artifact@v4

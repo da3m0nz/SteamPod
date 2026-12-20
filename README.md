@@ -10,3 +10,10 @@ Design references: da3m0nz/RoozPod src/theme.h and src/design.h. Independent ada
 [Download SteamPod-Setup.exe](https://github.com/da3m0nz/SteamPod/releases/latest/download/SteamPod-Setup.exe) · [Build history](https://github.com/da3m0nz/SteamPod/actions/workflows/windows.yml)
 
 Each push and pull request builds the x64 installer and tests installation and removal on Windows. To release, change VERSION (for example 0.1.1) and add docs/releases/v0.1.1.md in the same push to main. Existing public releases are preserved. Manual dispatch on main can retry publication.
+
+## Frostpunk (Windows, Steam 323190, experimental)
+
+Select Frostpunk with English active, exit the game and choose automatic translation. SteamPod searches for common and localizations IDX/DAT pairs, reads english.lang and checks known version 9 bitmap fonts. It makes one local Ollama request per distinct translatable entry and checkpoints every 100 rows in %LOCALAPPDATA%/SteamPodCache. The English slot is replaced only after staging and reading back both new archives. Keep free space at least equal to both archives plus overhead. Originals remain under .steampod-frost until restored. Restore before updating or uninstalling. If Steam changes the archives, restore refuses to overwrite different data.
+
+Persian visual ordering is computed per explicit line and markup segment. Dynamic wrapping, alignment, interpolated values, markup and actual font selection need in-game testing. No game files are included. Archive references: Mystik738/frostract and Master1C8/frostpunk-localization on GitHub. No executable patches.
+Run python prepare.py once before building on Windows. The installer includes Python 3.12.10, python-bidi 0.4.2, six and arabic-reshaper, with licenses in engine. Recreate engine/vazir.z with atlas.py (Pillow, fontTools, scipy, numpy).

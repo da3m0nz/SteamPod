@@ -17,6 +17,7 @@ import (
 )
 
 type Game struct {
+	Frost, Patched  bool
 	Name            string
 	Files, Backups  []string
 	Packed, Skipped int
@@ -77,6 +78,11 @@ func scan(paths []string) []Game {
 				continue
 			}
 			g := Game{Name: get("name"), root: root, Files: []string{}, Backups: []string{}}
+			g.Frost = f.Name() == "appmanifest_323190.acf" || strings.EqualFold(g.Name, "Frostpunk")
+			if g.Frost {
+				_, err := os.Stat(filepath.Join(root, ".steampod-frost", "manifest.json"))
+				g.Patched = err == nil
+			}
 			filepath.WalkDir(root, func(path string, f os.DirEntry, e error) error {
 				if e != nil {
 					g.Skipped++
@@ -203,6 +209,10 @@ func steam(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.ID >= 0 && q.ID < len(library) {
 		g := library[q.ID]
+		if g.Frost && strings.HasPrefix(q.Op, "fp") {
+			frost(w, g, q.Op, q.File, q.Text)
+			return
+		}
 		files := g.Files
 		if q.Op == "restore" {
 			files = g.Backups
@@ -224,4 +234,51 @@ func steam(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Error(w, "failed", 409)
+}
+func frost(w http.ResponseWriter, g Game, op, key, data string) {
+	fail := func(s string) { json.NewEncoder(w).Encode(map[string]string{"error": s}) }
+	switch op {
+	case "fpload", "fpsave":
+		if !regexp.MustCompile("^[a-f0-9]{64}-qwen3:(4b|8b|1[.]7b)$").MatchString(key) {
+			fail("مدل نامعتبر")
+			return
+		}
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "SteamPodCache")
+		path := filepath.Join(dir, strings.ReplaceAll(key, ":", "_")+".json")
+		if op == "fpload" {
+			b, e := os.ReadFile(path)
+			if os.IsNotExist(e) {
+				io.WriteString(w, "[]")
+				return
+			}
+			if e != nil || !json.Valid(b) {
+				fail("خطای خواندن ترجمه‌ها")
+				return
+			}
+			w.Write(b)
+			return
+		}
+		if os.MkdirAll(dir, 0700) != nil || !json.Valid([]byte(data)) || replace(path, []byte(data)) != nil {
+			fail("ذخیرهٔ ترجمه‌ها انجام نشد")
+			return
+		}
+		io.WriteString(w, "{}")
+	case "fpapply", "fpundo", "fpread":
+		exe, _ := os.Executable()
+		dir := filepath.Join(filepath.Dir(exe), "engine")
+		cmd := exec.Command(filepath.Join(dir, "python.exe"), "-I", "-B", filepath.Join(dir, "frost.py"), g.root, op)
+		cmd.Dir = dir
+		if data == "" {
+			data = "{}"
+		}
+		cmd.Stdin = strings.NewReader(data)
+		b, e := cmd.Output()
+		if e != nil || !json.Valid(b) {
+			fail("اجرای ماژول Frostpunk ناموفق بود")
+			return
+		}
+		w.Write(b)
+	default:
+		fail("درخواست نامعتبر")
+	}
 }

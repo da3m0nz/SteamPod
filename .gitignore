@@ -1,1 +1,7 @@
 *.exe
+engine/*
+!engine/frost.py
+!engine/vazir.z
+!engine/LGPL.txt
+!engine/GPL.txt
+__pycache__/

@@ -145,6 +145,7 @@ a.href=URL.createObjectURL(new Blob([bom?'\ufeff':'',...output]));a.click();setT
 let list=[],busy=false
 async function api(op,file,extra={}){
 let r=await fetch('steam',{method:'POST',body:JSON.stringify({op,file,id:$('library').selectedIndex,...extra})})
+if(op.startsWith('fp')){let a=await r.json();if(a.error)throw Error(a.error);return a}
 if(!r.ok)throw Error('خواندن یا نوشتن فایل ممکن نشد. دسترسی پوشه و تغییرات بازی را بررسی کن.')
 return r.json()
 }
@@ -154,6 +155,12 @@ for(let k of ['scan','library','file','model','game','run','quit'])$(k).disabled
 $('auto').disabled=busy||!g?.Files.length
 $('restore').disabled=busy||!g?.Backups.length
 $('info').textContent=g?'زیرنویس انگلیسی احتمالی '+digits(g.Files.length)+' | پشتیبان '+digits(g.Backups.length)+' | فایل بسته یا باینری احتمالی '+digits(g.Packed)+' | ردشده '+digits(g.Skipped):'بازی نصب‌شده پیدا نشد.'
+if(g?.Frost){
+$('auto').disabled=busy||g.Patched;$('restore').disabled=busy||!g.Patched
+$('info').textContent=g.Patched?'پشتیبان Frostpunk موجود است. برای نصب مجدد ابتدا بازگردانی کن.':'فارسی‌ساز آزمایشی Frostpunk • آرشیو زبان و فونت وزیرمتن • ادامهٔ خودکار'
+$('paths').textContent='localizations.idx / .dat → english.lang\ncommon.idx / .dat → binfont'
+return
+}
 $('paths').textContent=g?[...g.Files,...g.Backups].join('\n'):''
 }
 $('library').onchange=controls
@@ -168,8 +175,53 @@ if(list.some(g=>g.Name===old))$('library').value=old
 busy=false;controls()
 }
 $('scan').onclick=scan
+const fpTokens=/<[^<>\n]+>|\{[^{}\n]*\}|\[[^\]\n]+\]|%(?:\d+\$)?[-+.\d]*[A-Za-z%]|\\[nrt]|\r\n|[\r\n\t]|\$\w+\$|&\w+;/g
+async function frostJob(undo){
+ if(!confirm(undo?'بازی را ببند. آرشیوهای اصلی برگردند؟':'بازی را ببند و زبان بازی را روی انگلیسی بگذار. بعد از ترجمه، دو آرشیو با پشتیبان‌گیری جایگزین می‌شوند. فضای آزاد به اندازهٔ هر دو آرشیو لازم است. ادامه می‌دهی؟'))return
+ busy=true;controls();stop=false;$('pause').disabled=undo;$('report').textContent=''
+ try{
+ if(undo){await api('fpundo');statusText('آرشیوهای اصلی برگشتند.');return}
+ statusText('در حال بررسی آرشیوهای زبان و فونت…')
+ let {rows,stamp,fonts}=await api('fpread')
+ let key=stamp+'-'+$('model').value
+ let values=await api('fpload',key)
+ let memory=new Map()
+ $('bar').max=rows.length
+ $('report').textContent=digits(rows.length+' متن و '+fonts+' فونت سازگار پیدا شد.')
+ let save=()=>api('fpsave',key,{text:JSON.stringify(values)})
+ let i=0
+ try{
+ for(let [id,s] of rows){
+ if(stop)return statusText('متوقف شد. برای ادامه دوباره ترجمه را بزن.')
+ let n=i++;$('bar').value=n
+ if(n<values.length){memory.set(s,values[n]);continue}
+ let tags=[],line=s.replace(fpTokens,t=>'@@'+(tags.push(t)-1)+'@@')
+ let v=memory.get(s)
+ if(!v&&/[a-z]/i.test(line)){
+ statusText('ترجمهٔ متن '+i+' از '+rows.length)
+ let res=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:'Frostpunk. Hope = امید, Discontent = نارضایتی, Generator = ژنراتور, Coal = زغال‌سنگ, Steam Core = هستهٔ بخار. Concise menu labels, conversational dialogue. Keep every @@number@@ exactly in order.',line,context:'Localization key: '+id})})
+ if(!res.ok)throw Error('اتصال به Ollama یا مدل انتخابی برقرار نشد.')
+ let data=await res.json(),t=data.response?.trim()
+ if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||(t.match(/@@\d+@@/g)||[]).join()!=tags.map((_,j)=>'@@'+j+'@@').join())throw Error('خروجی مدل برای '+id+' معتبر نبود. ترجمه را دوباره ادامه بده.')
+ v=clean(t).replace(/@@(\d+)@@/g,(_,j)=>tags[j])
+ if((v.match(fpTokens)||[]).join()!==tags.join())throw Error('نشانه‌ها تغییر کردند '+id)
+ preview(s,v)
+ }
+ values.push(v||s);memory.set(s,v||s)
+ if(i%100===0)await save()
+ }
+ }finally{await save()}
+ if(stop)return statusText('ترجمه ذخیره شد.')
+ $('pause').disabled=true;$('bar').value=i
+ statusText('در حال بازسازی و بررسی آرشیوها…')
+ await api('fpapply','',{text:JSON.stringify({stamp,values})})
+ statusText('نصب شد. بازی را با زبان انگلیسی اجرا کن.')
+ }catch(e){statusText(e.message)}
+ finally{$('pause').disabled=true;await scan()}
+}
 async function batch(undo){
 let g=list[$('library').selectedIndex],files=undo?g.Backups:g.Files
+if(g.Frost)return frostJob(undo)
 if(!confirm(g.Name+' — '+files.length+' فایل\nبازی را ببند. '+(undo?'نسخه‌های اصلی برگردند؟':'بعد از پشتیبان‌گیری، زیرنویس‌های انگلیسی با فارسی جایگزین شوند؟')))return
 busy=true;controls();stop=false;let count=0,fail=0
 $('game').value=g.Name
