@@ -8,7 +8,7 @@ class Frost(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root=Path(tmp.name)
+        self.root=Path(tmp.name).resolve()
         d=self.root/'data'
         d.mkdir()
         self.d=d
