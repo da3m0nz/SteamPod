@@ -1,0 +1,76 @@
+name: Windows installer
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and compile
+        shell: bash
+        run: |
+          set -eu
+          go test main.go scan.go scan_test.go
+          node test.js
+          node verify.js
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go
+      - name: Package and test installation
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          New-Item -ItemType Directory dist
+          & $compiler /V2 setup.nsi
+          if ($LASTEXITCODE) { throw "NSIS failed" }
+          $dir = "$env:LOCALAPPDATA\SteamPod"
+          $p = Start-Process .\dist\SteamPod-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -or ((Get-FileHash "$dir\SteamPod.exe").Hash -ne (Get-FileHash SteamPod.exe).Hash)) { throw "Install failed" }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\SteamPod.exe") { throw "Removal failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SteamPod-Windows-x64
+          path: dist/SteamPod-Setup.exe
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: steampod-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SteamPod-Windows-x64
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(cat VERSION)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists"
+            exit 0
+          fi
+          sha256sum SteamPod-Setup.exe > SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --title "SteamPod $tag" --notes-file "docs/releases/$tag.md" SteamPod-Setup.exe SHA256SUMS.txt

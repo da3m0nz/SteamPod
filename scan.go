@@ -1,0 +1,227 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"unicode/utf8"
+)
+
+type Game struct {
+	Name            string
+	Files, Backups  []string
+	Packed, Skipped int
+	root            string
+}
+
+var en = regexp.MustCompile(`(?i)(^|[./_ -])(en|eng|english|enus)([./_ -]|$)`)
+var packed = regexp.MustCompile(`(?i)\.(pak|utoc|ucas|assets|bundle|dat|locres|archive|bank|bin)$`)
+
+func roots() []string {
+	var a []string
+	for _, key := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
+		if p := os.Getenv(key); p != "" {
+			a = append(a, filepath.Join(p, "Steam"))
+		}
+	}
+	b, _ := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "reg.exe"), "query", `HKCU\Software\Valve\Steam`, "/v", "SteamPath").Output()
+	if _, v, ok := strings.Cut(string(b), "REG_SZ"); ok {
+		a = append(a, strings.TrimSpace(v))
+	}
+	return a
+}
+func scan(paths []string) []Game {
+	games := []Game{}
+	seen := map[string]bool{}
+	for _, p := range paths {
+		b, _ := os.ReadFile(filepath.Join(p, "steamapps", "libraryfolders.vdf"))
+		for _, m := range regexp.MustCompile(`"path"\s+"([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
+			paths = append(paths, strings.ReplaceAll(m[1], `\\`, `\`))
+		}
+	}
+	for _, p := range paths {
+		d := filepath.Join(p, "steamapps")
+		entries, _ := os.ReadDir(d)
+		for _, f := range entries {
+			if !strings.HasPrefix(f.Name(), "appmanifest_") || !strings.HasSuffix(f.Name(), ".acf") {
+				continue
+			}
+			b, _ := os.ReadFile(filepath.Join(d, f.Name()))
+			get := func(k string) string {
+				m := regexp.MustCompile(`(?i)"` + k + `"\s+"([^"]+)"`).FindSubmatch(b)
+				if m == nil {
+					return ""
+				}
+				return string(m[1])
+			}
+			dir := get("installdir")
+			if !filepath.IsLocal(dir) || dir == "." {
+				continue
+			}
+			root := filepath.Join(d, "common", dir)
+			id := strings.ToLower(root)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if st, e := os.Lstat(root); e != nil || !st.IsDir() {
+				continue
+			}
+			g := Game{Name: get("name"), root: root, Files: []string{}, Backups: []string{}}
+			filepath.WalkDir(root, func(path string, f os.DirEntry, e error) error {
+				if e != nil {
+					g.Skipped++
+					return nil
+				}
+				if !f.Type().IsRegular() {
+					return nil
+				}
+				rel, _ := filepath.Rel(root, path)
+				s := filepath.ToSlash(rel)
+				if packed.MatchString(s) {
+					g.Packed++
+				}
+				ext := strings.ToLower(filepath.Ext(s))
+				if ext != ".srt" && ext != ".vtt" {
+					return nil
+				}
+				if !en.MatchString(s) {
+					g.Skipped++
+					return nil
+				}
+				if _, err := os.Stat(path + ".bazbak"); err == nil {
+					g.Backups = append(g.Backups, rel)
+					return nil
+				}
+				if st, e := f.Info(); e != nil || st.Size() > 8<<20 {
+					g.Skipped++
+					return nil
+				}
+				g.Files = append(g.Files, rel)
+				return nil
+			})
+			games = append(games, g)
+		}
+	}
+	return games
+}
+func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func replace(p string, b []byte) error {
+	f, e := os.CreateTemp(filepath.Dir(p), ".baz-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(b)
+	err := f.Close()
+	if e != nil {
+		return e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), p)
+}
+func change(p, op, h string, out []byte) ([]byte, error) {
+	bad := fmt.Errorf("conflict")
+	st, e := os.Lstat(p)
+	if e != nil || !st.Mode().IsRegular() || st.Size() > 32<<20 {
+		return nil, bad
+	}
+	src, e := os.ReadFile(p)
+	if e != nil {
+		return nil, e
+	}
+	bak := p + ".bazbak"
+	switch op {
+	case "read":
+		if utf8.Valid(src) && bytes.Contains(src, []byte("-->")) {
+			return src, nil
+		}
+	case "apply":
+		if hash(src) != h || !utf8.Valid(out) || bytes.Count(src, []byte("-->")) != bytes.Count(out, []byte("-->")) || len(out) == 0 {
+			return nil, bad
+		}
+		f, e := os.OpenFile(bak, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if e != nil {
+			return nil, e
+		}
+		_, e = f.Write(append([]byte(hash(out)+hash(src)), src...))
+		err := f.Close()
+		if e != nil || err != nil {
+			os.Remove(bak)
+			return nil, bad
+		}
+		if e = replace(p, out); e != nil {
+			os.Remove(bak)
+			return nil, e
+		}
+		return nil, nil
+	case "restore":
+		b, e := os.ReadFile(bak)
+		if e != nil || len(b) < 128 || hash(b[128:]) != string(b[64:128]) {
+			return nil, bad
+		}
+		if hash(src) != string(b[:64]) && !bytes.Equal(src, b[128:]) {
+			return nil, bad
+		}
+		if e = replace(p, b[128:]); e != nil {
+			return nil, e
+		}
+		return nil, os.Remove(bak)
+	}
+	return nil, bad
+}
+
+var mutex sync.Mutex
+var library []Game
+
+func steam(w http.ResponseWriter, r *http.Request) {
+	mutex.Lock()
+	defer mutex.Unlock()
+	var q struct {
+		Op, File, Hash, Text string
+		ID                   int
+	}
+	if r.Method != "POST" || json.NewDecoder(io.LimitReader(r.Body, 64<<20)).Decode(&q) != nil {
+		http.Error(w, "invalid", 400)
+		return
+	}
+	if q.Op == "scan" {
+		library = scan(roots())
+		json.NewEncoder(w).Encode(library)
+		return
+	}
+	if q.ID >= 0 && q.ID < len(library) {
+		g := library[q.ID]
+		files := g.Files
+		if q.Op == "restore" {
+			files = g.Backups
+		}
+		for _, s := range files {
+			if q.File == s {
+				p := filepath.Join(g.root, s)
+				real, e := filepath.EvalSymlinks(p)
+				if e != nil || !strings.EqualFold(real, p) {
+					break
+				}
+				b, e := change(p, q.Op, q.Hash, []byte(q.Text))
+				if e != nil {
+					break
+				}
+				json.NewEncoder(w).Encode(map[string]string{"text": string(b), "hash": hash(b)})
+				return
+			}
+		}
+	}
+	http.Error(w, "failed", 409)
+}
