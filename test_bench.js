@@ -14,8 +14,10 @@ global.fetch=async(url,opts)=>{
 }
 eval(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]+`
 setImmediate(async()=>{
+ $('model').value='translategemma:4b'
  await loadHardware()
- assert.equal($('model').value,'qwen3:4b-instruct')
+ assert.equal(recommended,'qwen3:4b-instruct')
+ assert.equal($('model').value,'translategemma:4b')
  await benchmark()
  assert.equal(results.length,3)
  assert(results.every(r=>r.ok===12&&r.rate>0))

@@ -29,8 +29,8 @@ dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px 
 </style>
 <header><svg width="44" height="44" viewBox="0 0 48 48"><rect width="48" height="48" rx="15" fill="var(--accent)"/><g stroke="var(--on)" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M14 15 Q24 17 34 15 Q39 16 40 32 Q39 39 31 30 H17 Q9 39 8 32 Q9 16 14 15Z"/><path d="M14 23h7m-3.5-3.5v7M29 24h.5m4-4h.5"/></g></svg><strong>SteamPod</strong><span>فارسی‌ساز</span><button id=quit>خروج</button></header>
 <section id=ai>
-<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option>translategemma:4b<option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
-<div class=row><label for=groupSize>اندازهٔ گروه</label><select id=groupSize><option value=1>تکی</option><option value=2>۲ دیالوگ</option><option value=4>۴ دیالوگ</option></select></div>
+<div class=row><h2>مترجم آفلاین</h2><select id=model dir=ltr aria-label="مدل"><option selected>translategemma:4b<option>qwen3:4b-instruct<option>qwen3:8b<option>qwen3:1.7b</select></div>
+<div class=row><label for=groupSize>اندازهٔ گروه</label><select id=groupSize><option value=1>تکی</option><option value=2 selected>۲ دیالوگ</option><option value=4>۴ دیالوگ</option></select></div>
 <small>اگر ترتیب یا تعداد سطرها در گروه تغییر کند، سطرها جدا ترجمه می‌شوند. بهتر است متن‌های چندمتغیره را بازبینی کنی.</small>
 <div><label><input type=checkbox id=review> بازبینی سطرهای دارای چند نشانه پیش از نصب</label></div>
 <dialog id=reviewDialog><div class=row><h2>بازبینی نشانه‌های بازی</h2><span id=position></span></div>
@@ -39,7 +39,7 @@ dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px 
 <div id=reviewError role=alert></div><div class=actions><button id=reviewBack>قبلی</button><button id=reviewNext>بعدی</button><button id=reviewDone>تأیید همه و ادامه</button><button id=reviewCancel>لغو نصب</button></div></dialog>
 <div id=device>در حال شناسایی سخت‌افزار…</div>
 <div><span id=recommendation></span> <button id=pick dir=rtl title="انتخاب و راه‌اندازی مدل پیشنهادی" disabled></button></div>
-<div id=gemNote hidden>مدل TranslateGemma از دستور ترجمهٔ استاندارد استفاده می‌کند. لحن ممکن است رسمی باشد. در کارت ۴ گیگابایتی ممکن است بخشی از مدل روی پردازنده اجرا شود.</div>
+<div id=gemNote hidden>مدل TranslateGemma از دستور ترجمهٔ استاندارد استفاده می‌کند. لحن با قواعد فارسی محاوره‌ای‌تر می‌شود. معنی دیالوگ‌ها را بازبینی کن. در کارت ۴ گیگابایتی ممکن است بخشی از مدل روی پردازنده اجرا شود.</div>
 <div id=aiMsg role=status>در حال بررسی Ollama…</div>
 <div id=aiHint></div>
 <progress id=aiProgress hidden></progress>
@@ -189,7 +189,6 @@ async function loadHardware(){
  $('device').textContent=(h.RAM?digits(h.RAM)+' گیگابایت رم':'رم نامشخص')+' · '+(gpu.Name||'کارت گرافیک نامشخص')+(gpu.MiB?' · '+digits(Math.round(gpu.MiB/102.4)/10)+' گیگابایت حافظهٔ گرافیکی':'')
  recommended=h.Suggested
  }catch{$('device').textContent='مشخصات سیستم در دسترس نیست.'}
- $('model').value=recommended
  $('recommendation').textContent='پیشنهاد بر اساس رم و کارت گرافیک'
  $('pick').textContent='راه‌اندازی '+recommended
 }
@@ -226,7 +225,40 @@ function validPair(source,t){
  let nums=s=>JSON.stringify((asciiNums(s.replace(/@@\d+@@/g,'')).match(/\d+/g)||[]).sort())
  return nums(source)===nums(t)
 }
-async function translateGroup(request,lines){
+// Only complete commands with known argument roles qualify for reconstruction.
+function commandFa(source){
+ let m=source.match(/^Hold (@@\d+@@) to (revive|heal|rescue|free) (@@\d+@@)\.?$/i)
+ if(m){
+ const verb={revive:'احیا',heal:'درمان',rescue:'نجات',free:'آزاد'}[m[2].toLowerCase()]
+ return m[1]+' رو نگه دار تا '+m[3]+' رو '+verb+(verb==='نجات'?' بدی.':' کنی.')
+ }
+ m=source.match(/^Spend (@@\d+@@) to (unlock|upgrade|repair) (@@\d+@@)\.?$/i)
+ if(m)return m[1]+' خرج کن تا '+m[3]+' '+({unlock:'باز',upgrade:'ارتقا داده',repair:'تعمیر'})[m[2].toLowerCase()]+' بشه.'
+ return null
+}
+function spokenFa(source,t){
+ if(!t)return null
+ // Match whole words only, including ZWNJ as part of a word.
+ const forms={
+  'را':'رو','اگر':'اگه','مگر':'مگه','دیگر':'دیگه',
+  'می‌تواند':'می‌تونه','نمی‌تواند':'نمی‌تونه','می‌توانیم':'می‌تونیم','نمی‌توانیم':'نمی‌تونیم',
+  'می‌شود':'می‌شه','نمی‌شود':'نمی‌شه','می‌خواهم':'می‌خوام','نمی‌خواهم':'نمی‌خوام',
+  'می‌دانم':'می‌دونم','نمی‌دانم':'نمی‌دونم','می‌بیند':'می‌بینه','نمی‌بیند':'نمی‌بینه',
+  'می‌رود':'می‌ره','می‌آید':'میاد','می‌گوید':'می‌گه','می‌گویند':'می‌گن',
+  'می‌کنید':'می‌کنین','دارید':'دارین','گفتید':'گفتین','کنید':'کنین',
+  'نکنید':'نکنین','بکشید':'بکشین','بسازید':'بسازین','دهید':'بدین',
+  'بدهید':'بدین','دهیم':'بدیم','دهد':'بده','دهند':'بدن',
+  'دارند':'دارن','هستند':'هستن',
+ }
+ let out=t.replace(/[\p{L}\p{M}\u200c]+/gu,w=>Object.hasOwn(forms,w)?forms[w]:w)
+ out=out.replace(/(^|\s)درست است(?=[.!؟،\s]|$)/gu,'$1درسته')
+ // Only disambiguate a resource shortage, never names or railway terms.
+ if(/\bshort (?:on|of) steel\b/i.test(source)&&!/\biron\b/i.test(source))
+ out=out.replace(/(^|\s)کمبود آهن(?=[.،!؟\s]|$)/gu,'$1کمبود فولاد')
+ return validPair(source,out)?out:t
+}
+async function translateGroup(request,lines,model){
+ const spoken=model==='translategemma:4b'
  const runs=[]
  async function call(items){
  const grouped=items.length>1
@@ -248,8 +280,13 @@ async function translateGroup(request,lines){
  return result
  }
  const values=await call(lines)
- if(lines.length>1)for(let i=0;i<values.length;i++){
+ for(let i=0;i<values.length;i++){
+ const fixed=spoken&&commandFa(lines[i])
+ if(fixed&&validPair(lines[i],fixed)){values[i]=fixed;continue}
+ if(lines.length>1) {
  if(!values[i])values[i]=(await call([lines[i]]))[0]
+ }
+ if(spoken)values[i]=spokenFa(lines[i],values[i])
  }
  return {values,runs}
 }
@@ -310,7 +347,7 @@ async function chunkAt(start,total,sourceAt,pattern,game,context,memory){
    if(!res.ok)throw Error('ارتباط با مدل برقرار نشد.')
    return res.json()
   }
-  const {values}=await translateGroup(send,jobs.map(j=>j.line))
+  const {values}=await translateGroup(send,jobs.map(j=>j.line),model)
   let n=0
   for(let [original,{tags}] of work){
    let raw=values[n++]
@@ -350,7 +387,7 @@ async function benchmark(){
  for(let n=0;n<lines.length&&!cancelled;n+=size){
  message(model+' · گروه '+digits(size)+' · '+digits(n+1)+' از '+digits(lines.length))
  const batch=lines.slice(n,n+size).map(x=>x[0])
- const {values,runs}=await translateGroup((line,count)=>trial(model,line,count),batch)
+ const {values,runs}=await translateGroup((line,count)=>trial(model,line,count),batch,model)
  retries+=runs.length-1
  values.forEach((t,i)=>{if(t)ok++;examples.push([batch[i],t?clean(t):'خروجی نامعتبر'])})
  }
@@ -525,7 +562,7 @@ async function frostJob(undo,archive=false){
  busy=true;controls()
  if(!ok)return statusText('اول راه‌اندازی مترجم را تکمیل کن.')
  }
- let key=stamp+'-'+$('model').value+(groupSize()===1?'':'-g'+groupSize())
+ let key=($('model').value==='translategemma:4b'?'spoken1-':'')+stamp+'-'+$('model').value+(groupSize()===1?'':'-g'+groupSize())
  let values=await api('fpload',key)
  let memory=new Map()
  const cached=new Set(rows.slice(0,values.length).map(r=>r[1]))

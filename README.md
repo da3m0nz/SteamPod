@@ -44,9 +44,9 @@ To reproduce the benchmark with a local Ollama server, install the models and ru
 
 ## Dialogue batches and TranslateGemma
 
-Choose one, two or four lines per request. Groups use numbered lines and a 650-character soft cap. SteamPod separates replies by line ID and retries individual requests if the numbering, count, placeholders or numeric values fail validation. It stops the file if a retry fails. Existing archive caches stay separate per model and group size. Enable review before installation to edit multi-marker entries. Validation cannot detect all semantic changes.
+The default is TranslateGemma 4B with two lines per request. Hardware suggestions apply only when selected. Choose one, two or four lines per request. Groups use numbered lines and a 650-character soft cap. SteamPod separates replies by line ID and retries individual requests if the numbering, count, placeholders or numeric values fail validation. It stops the file if a retry fails. Existing archive caches stay separate per model and group size. Enable review before installation to edit multi-marker entries. Validation cannot detect all semantic changes.
 
-TranslateGemma 4B uses Ollama's English-to-Persian translation prompt. It can be more formal than the Qwen prompt and does not consume the game glossary. Model weights are downloaded separately by Ollama. See https://ollama.com/library/translategemma for model details and terms.
+TranslateGemma 4B uses Ollama's English-to-Persian translation prompt. SteamPod then converts selected Persian words to spoken forms and renders a small set of exact Hold and Spend commands from their source argument roles. Other text can still be formal or inaccurate. The model does not consume the game glossary. Set RAW_TG=1 for the baseline in benchmark/groups.js. Model weights are downloaded separately by Ollama. See https://ollama.com/library/translategemma for model details and terms.
 
 In the local speed panel, selecting two or four also tests single requests. Timings include retries. For raw results with the same UI parser, launch SteamPod and run Node 24 from the repository:
 

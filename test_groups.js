@@ -27,3 +27,14 @@ async function tests(){
  assert.deepEqual(out,['بگیر {coin}','بگیر {coin}','123','بگیر {wood}'])
 }
 tests().catch(e=>{console.error(e);process.exitCode=1})
+
+assert.match(js,/<option selected>translategemma:4b/)
+assert.match(js,/<option value=2 selected>/)
+const {spokenFa,commandFa}=new Function(block+';return {spokenFa,commandFa}')()
+assert.equal(spokenFa('If you cannot, do not.','اگر نمی‌توانید، این کار را نکنید.'),'اگه نمی‌توانید، این کار رو نکنین.')
+assert.equal(spokenFa('We cannot','نمی‌توانیم @@0@@ را رها کنیم.'),'نمی‌توانیم @@0@@ را رها کنیم.')
+assert.equal(spokenFa('We cannot leave @@0@@','نمی‌توانیم @@0@@ را رها کنیم.'),'نمی‌تونیم @@0@@ رو رها کنیم.')
+assert.equal(commandFa("Don't hold @@0@@ to heal @@1@@."),null)
+assert.equal(commandFa('Hold @@0@@ to heal @@1@@.'),'@@0@@ رو نگه دار تا @@1@@ رو درمان کنی.')
+assert.equal(commandFa('Spend @@0@@ to repair @@1@@.'),'@@0@@ خرج کن تا @@1@@ تعمیر بشه.')
+assert.equal(commandFa('Spend @@0@@ to repair @@1@@ later.'),null)
