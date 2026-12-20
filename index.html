@@ -15,6 +15,16 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 #info,#status{font-size:14px}progress{width:100%;accent-color:var(--accent);height:9px}#preview{white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font-size:20px}#preview div:first-child{font-size:14px;opacity:.8}#preview:not(:empty){margin-top:14px;padding:16px;border-radius:14px;background:#151619;color:#fff}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#paths,code{unicode-bidi:isolate;direction:ltr;text-align:left}#report{unicode-bidi:plaintext;overflow-wrap:anywhere}
 #aiMsg{font-weight:bold;margin-top:10px}#aiMsg:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#be8025;margin-left:8px}#ai[data-state=ready] #aiMsg:before{background:#42a66b}#aiHint{font-size:14px;overflow-wrap:anywhere;margin:3px 0 10px}#prepare{background:var(--accent);color:var(--on)}#aiProgress{margin-bottom:12px}#ai .row{flex-wrap:wrap}#ai select{flex:0 1 165px}#ai[data-state=ready]{padding-block:12px}#ai[data-state=ready] #aiHint{display:none}
+#gamesList{max-height:292px;overflow:auto;margin:8px 0 14px}
+.entry,.listHead{display:grid;width:100%;grid-template-columns:1.3fr 1fr 1.2fr;align-items:center;text-align:right;gap:6px;padding:10px;margin:4px 0}
+.entry[hidden]{display:none}.entry span{overflow-wrap:anywhere;text-align:right}
+.entry span:last-child{font-size:13px;justify-self:start;border-radius:15px;padding:2px 9px;background:var(--edge)}
+.entry[data-kind=yes] span:last-child{color:#237749;background:#55b77729}
+.entry[data-kind=trial] span:last-child{color:#905302;background:#de952426}
+.entry[aria-pressed=true]{border-color:var(--accent);box-shadow:inset -4px 0 var(--accent)}
+.listHead{font-size:13px;opacity:.78;padding-bottom:0}
+@media(prefers-color-scheme:dark){.entry[data-kind=yes] span:last-child{color:#8fdbac}.entry[data-kind=trial] span:last-child{color:#f8cd88}}
+#findGame{width:100%}#compatible{accent-color:var(--accent)}
 </style>
 <header><svg width="44" height="44" viewBox="0 0 48 48"><rect width="48" height="48" rx="15" fill="var(--accent)"/><g stroke="var(--on)" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M14 15 Q24 17 34 15 Q39 16 40 32 Q39 39 31 30 H17 Q9 39 8 32 Q9 16 14 15Z"/><path d="M14 23h7m-3.5-3.5v7M29 24h.5m4-4h.5"/></g></svg><strong>SteamPod</strong><span>فارسی‌ساز</span><button id=quit>خروج</button></header>
 <section id=ai>
@@ -26,7 +36,10 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 </section>
 <nav><button id=tabsteam aria-selected=true>کتابخانهٔ استیم</button><button id=tabfile aria-selected=false>فایل شخصی</button></nav>
 <section id=steamview>
-<div class=row><h2>انتخاب بازی</h2><button id=scan>اسکن دوباره</button></div><select id=library aria-label="بازی"></select>
+<div class=row><h2>انتخاب بازی</h2><button id=scan>اسکن دوباره</button></div><div class=row style="margin-top:10px"><input id=findGame type=search placeholder="جست‌وجوی بازی یا موتور"><label><input type=checkbox id=compatible> فقط قابل ترجمه و آزمایشی</label></div>
+<div class=listHead><span>بازی</span><span>موتور احتمالی</span><span>فارسی‌سازی</span></div>
+<div id=gamesList></div><div id=noMatch hidden>نتیجه‌ای پیدا نشد.</div>
+<select hidden id=library aria-label="بازی"></select>
 <div id=info></div>
 <details><summary>مسیر فایل‌ها</summary><pre dir=ltr id=paths style="overflow:auto"></pre></details>
 <div class=actions><button id=auto>ترجمه و نصب خودکار</button><button id=restore>بازگردانی انگلیسی</button></div>
@@ -123,7 +136,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);$('pause').disabled=false;stop=false
+let locked=['findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -193,23 +206,62 @@ if(op.startsWith('fp')){let a=await r.json();if(a.error)throw Error(a.error);ret
 if(!r.ok)throw Error('خواندن یا نوشتن فایل ممکن نشد. دسترسی پوشه و تغییرات بازی را بررسی کن.')
 return r.json()
 }
+function compatibility(g){
+ if(g.Frost)return g.Patched?['backup','پشتیبان موجود']:g.FrostReady?['trial','آزمایشی']:['no','آرشیو ناقص']
+ if(g.Files.length)return ['yes','قابل ترجمه']
+ if(g.Backups.length)return ['backup','پشتیبان موجود']
+ return ['no','پشتیبانی نمی‌شود']
+}
+function renderGames(){
+ if(!document.createElement)return
+ const box=$('gamesList')
+ box.replaceChildren()
+ list.forEach((g,i)=>{
+ let [kind,label]=compatibility(g)
+ let row=document.createElement('button')
+ row.className='entry';row.dataset.kind=kind
+ row.onclick=()=>{$('library').selectedIndex=i;$('library').onchange()}
+ for(let text of [g.Name,g.Engine,label]){
+ let span=document.createElement('span');span.dir='auto';span.textContent=text;row.append(span)
+ }
+ box.append(row)
+ })
+ filterGames()
+}
+function filterGames(){
+ let visible=0
+ for(let [i,row] of Array.from($('gamesList').children).entries()){
+ let g=list[i]
+ row.hidden=!(g.Name+' '+g.Engine).toLowerCase().includes($('findGame').value.trim().toLowerCase())||($('compatible').checked&&!['yes','trial'].includes(row.dataset.kind))
+ if(!row.hidden)visible++
+ }
+ $('noMatch').hidden=!list.length||visible>0
+ let selected=$('gamesList').children[$('library').selectedIndex]
+ if(selected?.hidden||(!selected&&visible)){
+ $('library').selectedIndex=Array.from($('gamesList').children).findIndex(b=>!b.hidden)
+ $('library').onchange()
+ }
+}
+$('findGame').oninput=$('compatible').onchange=filterGames
 function controls(){
 let blocked=busy||preparing
+for(let el of [$('findGame'),$('compatible'),...Array.from($('gamesList').children||[])])el.disabled=blocked
+Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pressed',i===$('library').selectedIndex))
 for(let k of ['prepare','retry'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
 for(let k of ['scan','library','file','model','game','run','quit'])$(k).disabled=blocked
 $('auto').disabled=blocked||!g?.Files.length
 $('restore').disabled=blocked||!g?.Backups.length
-$('info').textContent=g?'زیرنویس انگلیسی احتمالی '+digits(g.Files.length)+' | پشتیبان '+digits(g.Backups.length)+' | فایل بسته یا باینری احتمالی '+digits(g.Packed)+' | ردشده '+digits(g.Skipped):'بازی نصب‌شده پیدا نشد.'
+$('info').textContent=g?'\u2066'+g.Name+'\u2069 — '+(g.Files.length?digits(g.Files.length)+' فایل قابل ترجمه ('+[...new Set(g.Files.map(f=>f.split('.').pop().toUpperCase()))].join('، ')+'). نمایش فارسی به بازی بستگی دارد.':g.Backups.length?'نسخهٔ اصلی قابل بازگردانی است.':g.Packed?'فایل قابل ترجمه پیدا نشد. بسته‌های بازی به ابزار اختصاصی نیاز دارند.':'فایل زبان سازگار پیدا نشد.')+(g.Skipped?' • ردشده '+digits(g.Skipped):''):list.length?'':'بازی نصب‌شده پیدا نشد.'
 if(g?.Frost){
-$('auto').disabled=blocked||g.Patched;$('restore').disabled=blocked||!g.Patched
-$('info').textContent=g.Patched?'پشتیبان Frostpunk موجود است. برای نصب مجدد ابتدا بازگردانی کن.':'فارسی‌ساز آزمایشی Frostpunk • آرشیو زبان و فونت وزیرمتن • ادامهٔ خودکار'
+$('auto').disabled=blocked||g.Patched||!g.FrostReady;$('restore').disabled=blocked||!g.Patched
+$('info').textContent=g.Patched?'پشتیبان Frostpunk موجود است. برای نصب مجدد ابتدا بازگردانی کن.':!g.FrostReady?'آرشیوهای زبان و فونت کامل یا یکتا نیستند.':'فارسی‌ساز آزمایشی Frostpunk • آرشیو زبان و فونت وزیرمتن • ادامهٔ خودکار'
 $('paths').textContent='localizations.idx / .dat → english.lang\ncommon.idx / .dat → binfont'
 return
 }
 $('paths').textContent=g?[...g.Files,...g.Backups].join('\n'):''
 }
-$('library').onchange=controls
+$('library').onchange=()=>{$('report').textContent='';controls()}
 async function scan(){
 let old=$('library').value
 busy=true;controls();$('info').textContent='در حال اسکن استیم…'
@@ -217,6 +269,7 @@ try{
 list=await api('scan')
 $('library').replaceChildren(...list.map(g=>new Option(g.Name)))
 if(list.some(g=>g.Name===old))$('library').value=old
+renderGames()
 }catch(e){$('report').textContent=e.message}
 busy=false;controls()
 }
@@ -266,10 +319,11 @@ async function frostJob(undo){
  }catch(e){statusText(e.message)}
  finally{$('pause').disabled=true;await scan()}
 }
+const resourceTokens=/<[^<>\n]+>|\{[^{}\n]*\}|\[[A-Z_0-9]+\]|%(?:\d+\$)?[-+.\d]*[A-Za-z%]|\\[Nnhtr]|\$\w+\$|&\w+;|@@\d+@@/g
 async function batch(undo){
 let g=list[$('library').selectedIndex],files=undo?g.Backups:g.Files
 if(g.Frost)return frostJob(undo)
-if(!confirm(g.Name+' — '+files.length+' فایل\nبازی را ببند. '+(undo?'نسخه‌های اصلی برگردند؟':'بعد از پشتیبان‌گیری، زیرنویس‌های انگلیسی با فارسی جایگزین شوند؟')))return
+if(!confirm(g.Name+' — '+files.length+' فایل\nبازی را ببند. '+(undo?'نسخه‌های اصلی برگردند؟':'بعد از پشتیبان‌گیری، متن‌های انگلیسی فایل‌های سازگار با فارسی جایگزین شوند؟')))return
 if(!undo&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
 busy=true;controls();stop=false;let count=0,fail=0
 $('game').value=g.Name
@@ -278,18 +332,36 @@ for(let file of files){
 if(stop)break
 $('report').textContent=(count+1)+' / '+files.length+' — '+file
 if(undo){try{await api('restore',file);count++}catch{fail++}continue}
-let {text,hash}=await api('read',file)
-let dt=new DataTransfer()
-dt.items.add(new File([text],file.split(/[\\/]/).pop()))
-$('file').files=dt.files;$('file').onchange()
-await $('run').onclick()
-if(!source||i!==jobs.length)break
-await api('apply',file,{hash,text:(bom?'\ufeff':'')+output.join('')})
+let {lines,hash}=await api('read',file)
+let values=[],memory=new Map()
+$('pause').disabled=false
+$('bar').max=lines.length;$('bar').value=0
+for(let line of lines){
+ if(stop)break
+ let v=memory.get(line)
+ if(!v){
+ let tags=[]
+ let text=line.replace(resourceTokens,t=>'@@'+(tags.push(t)-1)+'@@')
+ let r=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:g.Name,line:text,context:lines[values.length-1]||''})})
+ if(!r.ok)throw Error('ارتباط با مدل برقرار نشد.')
+ let data=await r.json(),t=data.response?.trim()
+ if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||JSON.stringify(t.match(/@@\d+@@/g)||[])!==JSON.stringify(tags.map((_,n)=>'@@'+n+'@@')))throw Error('نشانه‌های متن تغییر کردند. فایل جاری ذخیره نشد.')
+ v=clean(t).replace(/@@(\d+)@@/g,(_,n)=>tags[n])
+ if(JSON.stringify(v.match(resourceTokens)||[])!==JSON.stringify(tags))throw Error('ساختار ترجمه معتبر نیست.')
+ memory.set(line,v)
+ }
+ values.push(v);preview(line,v)
+ $('bar').value=values.length
+ statusText('ترجمهٔ بخش '+values.length+' از '+lines.length)
+}
+if(stop){statusText('متوقف شد. فایل جاری تغییر نکرد.');break}
+await api('apply',file,{hash,values})
 count++
 }
+if(!stop)statusText(undo?'بازگردانی پایان یافت.':'ترجمه و نصب پایان یافت.')
 $('report').textContent=(undo?'بازگردانی شد ':'نصب شد ')+digits(count)+' از '+digits(files.length)+(fail?' | تعارض یا خطای بازگردانی '+fail:'')
 }catch(e){$('report').textContent=count+' فایل انجام شد. '+e.message}
-await scan()
+$('pause').disabled=true;await scan()
 }
 $('auto').onclick=()=>batch(false)
 $('restore').onclick=()=>batch(true)

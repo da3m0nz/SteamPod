@@ -17,6 +17,8 @@ import (
 )
 
 type Game struct {
+	Engine          string
+	FrostReady      bool
 	Frost, Patched  bool
 	Name            string
 	Files, Backups  []string
@@ -24,8 +26,7 @@ type Game struct {
 	root            string
 }
 
-var en = regexp.MustCompile(`(?i)(^|[./_ -])(en|eng|english|enus)([./_ -]|$)`)
-var packed = regexp.MustCompile(`(?i)\.(pak|utoc|ucas|assets|bundle|dat|locres|archive|bank|bin)$`)
+var packed = regexp.MustCompile(`(?i)\.(pak|utoc|ucas|assets|bundle|dat|locres|archive|bank|bin|rpa|pck|rgss3a|rgss2a|rgssad|bsa)$`)
 
 func roots() []string {
 	var a []string
@@ -83,6 +84,7 @@ func scan(paths []string) []Game {
 				_, err := os.Stat(filepath.Join(root, ".steampod-frost", "manifest.json"))
 				g.Patched = err == nil
 			}
+			var detector detection
 			filepath.WalkDir(root, func(path string, f os.DirEntry, e error) error {
 				if e != nil {
 					g.Skipped++
@@ -93,14 +95,18 @@ func scan(paths []string) []Game {
 				}
 				rel, _ := filepath.Rel(root, path)
 				s := filepath.ToSlash(rel)
+				detector.inspect(s)
 				if packed.MatchString(s) {
 					g.Packed++
 				}
 				ext := strings.ToLower(filepath.Ext(s))
-				if ext != ".srt" && ext != ".vtt" {
+				if ext == ".pck" {
+					detector.checkPCK(path)
+				}
+				if !extension.MatchString(s) {
 					return nil
 				}
-				if !en.MatchString(s) {
+				if !eligible(s) {
 					g.Skipped++
 					return nil
 				}
@@ -108,13 +114,14 @@ func scan(paths []string) []Game {
 					g.Backups = append(g.Backups, rel)
 					return nil
 				}
-				if st, e := f.Info(); e != nil || st.Size() > 8<<20 {
+				if st, e := f.Info(); e != nil || st.Size() > 8<<20 || !available(path, ext) {
 					g.Skipped++
 					return nil
 				}
 				g.Files = append(g.Files, rel)
 				return nil
 			})
+			detector.finish(&g)
 			games = append(games, g)
 		}
 	}
@@ -150,11 +157,11 @@ func change(p, op, h string, out []byte) ([]byte, error) {
 	bak := p + ".bazbak"
 	switch op {
 	case "read":
-		if utf8.Valid(src) && bytes.Contains(src, []byte("-->")) {
+		if utf8.Valid(src) && len(slots(src, strings.ToLower(filepath.Ext(p)))) > 0 {
 			return src, nil
 		}
 	case "apply":
-		if hash(src) != h || !utf8.Valid(out) || bytes.Count(src, []byte("-->")) != bytes.Count(out, []byte("-->")) || len(out) == 0 {
+		if hash(src) != h || !utf8.Valid(out) || bytes.Count(src, []byte("-->")) != bytes.Count(out, []byte("-->")) || len(out) == 0 || len(out) > 32<<20 {
 			return nil, bad
 		}
 		f, e := os.OpenFile(bak, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -196,6 +203,7 @@ func steam(w http.ResponseWriter, r *http.Request) {
 	defer mutex.Unlock()
 	var q struct {
 		Op, File, Hash, Text string
+		Values               []string
 		ID                   int
 	}
 	if r.Method != "POST" || json.NewDecoder(io.LimitReader(r.Body, 64<<20)).Decode(&q) != nil {
@@ -224,11 +232,39 @@ func steam(w http.ResponseWriter, r *http.Request) {
 				if e != nil || !strings.EqualFold(real, p) {
 					break
 				}
-				b, e := change(p, q.Op, q.Hash, []byte(q.Text))
-				if e != nil {
+				ext := strings.ToLower(filepath.Ext(p))
+				if q.Op == "read" {
+					b, e := change(p, "read", "", nil)
+					if e != nil {
+						break
+					}
+					var lines []string
+					for _, item := range slots(b, ext) {
+						lines = append(lines, item.text)
+					}
+					json.NewEncoder(w).Encode(map[string]any{"lines": lines, "hash": hash(b)})
+					return
+				}
+				if q.Op == "apply" {
+					b, e := change(p, "read", "", nil)
+					if e != nil || hash(b) != q.Hash {
+						break
+					}
+					out, e := patchSlots(b, ext, q.Values)
+					if e != nil {
+						break
+					}
+					if _, e = change(p, "apply", q.Hash, out); e != nil {
+						break
+					}
+				} else if q.Op == "restore" {
+					if _, e := change(p, "restore", "", nil); e != nil {
+						break
+					}
+				} else {
 					break
 				}
-				json.NewEncoder(w).Encode(map[string]string{"text": string(b), "hash": hash(b)})
+				io.WriteString(w, "{}")
 				return
 			}
 		}

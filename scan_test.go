@@ -18,7 +18,7 @@ func TestSteam(t *testing.T) {
 	put(b+"/steamapps/appmanifest_1.acf", `"name" "Test" "installdir" "Game"`)
 	d := b + "/steamapps/common/Game/"
 	p := d + "English/intro.srt"
-	s := "1\n00 --> 01\nHey"
+	s := "1\n00:00:00,000 --> 00:00:01,000\nHey"
 	put(p, s)
 	put(d+"fr.vtt", s)
 	put(d+"x.pak", "")
@@ -31,7 +31,7 @@ func TestSteam(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = change(p, "apply", hash(src), []byte("00 --> 01\nسلام")); e != nil || len(scanGame().Backups) != 1 {
+	if _, e = change(p, "apply", hash(src), []byte("00:00:00,000 --> 00:00:01,000\nسلام")); e != nil || len(scanGame().Backups) != 1 {
 		t.Fatal(e)
 	}
 	out, _ := os.ReadFile(p)

@@ -25,13 +25,13 @@ jobs:
         shell: bash
         run: |
           set -eu
-          go test main.go scan.go ollama.go scan_test.go ollama_test.go
+          go test main.go scan.go engines.go ollama.go scan_test.go engines_test.go ollama_test.go
           node test.js
           node verify.js
           node test_frost.js
           python prepare.py
           ./engine/python.exe -I -B test_frost.py
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go ollama.go
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go engines.go ollama.go
       - name: Package and test installation
         shell: pwsh
         run: |

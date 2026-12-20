@@ -17,3 +17,9 @@ Select Frostpunk with English active, exit the game and choose automatic transla
 
 Persian visual ordering is computed per explicit line and markup segment. Dynamic wrapping, alignment, interpolated values, markup and actual font selection need in-game testing. No game files are included. Archive references: Mystik738/frostract and Master1C8/frostpunk-localization on GitHub. No executable patches.
 Run python prepare.py once before building on Windows. The installer includes Python 3.12.10, python-bidi 0.4.2, six and arabic-reshaper, with licenses in engine. Recreate engine/vazir.z with atlas.py (Pillow, fontTools, scipy, numpy).
+
+## Game compatibility
+
+SteamPod infers the engine from installed files. The library reports translation support independently. Search by game or engine and filter to compatible or experimental entries. A match means at least one readable English resource, without a guarantee of complete coverage or Persian rendering. Review the listed paths before applying. Loose files use adjacent .bazbak backups and can be restored if unmodified.
+
+The scanner accepts UTF-8 files up to 8 MiB. English-marked SRT, WebVTT, ASS, SSA, SBV and LRC files use cue-aware extraction. Inside language folders it also accepts direct string values in English JSON objects, simple unescaped properties and single-line CSV/TSV tables with an explicit English column after the first field. Only identified text spans are rewritten. Archives need game-specific support. A detected engine does not grant archive support.
