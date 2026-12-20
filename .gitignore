@@ -5,3 +5,4 @@ engine/*
 !engine/LGPL.txt
 !engine/GPL.txt
 __pycache__/
+!engine/archives.py

@@ -4,6 +4,7 @@ node test.js
 node verify.js
 node test_frost.js
 [ -f engine/python.exe ] || python3 prepare.py
+[ -f engine/repak.exe ] || python3 resources.py
 python3 -B test_frost.py
 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go engines.go ollama.go
 mkdir -p dist

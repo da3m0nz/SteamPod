@@ -43,6 +43,8 @@ h2{margin:0;font-size:18px;flex:1}summary,#report{color:var(--accent)}details{ma
 <div id=info></div>
 <details><summary>مسیر فایل‌ها</summary><pre dir=ltr id=paths style="overflow:auto"></pre></details>
 <div class=actions><button id=auto>ترجمه و نصب خودکار</button><button id=restore>بازگردانی انگلیسی</button></div>
+<div id=archivePanel hidden>
+<div id=archHint></div><div class=actions><button id=archiveRun>بررسی و ترجمهٔ آرشیو</button><button id=archiveUndo>بازگردانی آرشیو</button></div></div>
 <div id=report></div></section>
 <section id=fileview hidden>
 <h2>ترجمهٔ فایل شخصی</h2>
@@ -136,7 +138,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
+let locked=['archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -202,12 +204,14 @@ if(typeof window!=='undefined'){
 
 async function api(op,file,extra={}){
 let r=await fetch('steam',{method:'POST',body:JSON.stringify({op,file,id:$('library').selectedIndex,...extra})})
-if(op.startsWith('fp')){let a=await r.json();if(a.error)throw Error(a.error);return a}
+if(op.startsWith('fp')||op.startsWith('arc')){let a=await r.json();if(a.error)throw Error(a.error);return a}
 if(!r.ok)throw Error('خواندن یا نوشتن فایل ممکن نشد. دسترسی پوشه و تغییرات بازی را بررسی کن.')
 return r.json()
 }
 function compatibility(g){
  if(g.Frost)return g.Patched?['backup','پشتیبان موجود']:g.FrostReady?['trial','آزمایشی']:['no','آرشیو ناقص']
+ if(g.ArchiveInstalled)return ['backup','پشتیبان آرشیو']
+ if(g.Archive&&!g.Files.length)return ['trial','نیاز به بررسی']
  if(g.Files.length)return ['yes','قابل ترجمه']
  if(g.Backups.length)return ['backup','پشتیبان موجود']
  return ['no','پشتیبانی نمی‌شود']
@@ -250,9 +254,15 @@ Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pres
 for(let k of ['prepare','retry'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
 for(let k of ['scan','library','file','model','game','run','quit'])$(k).disabled=blocked
+$('archivePanel').hidden=!g?.Archive
+$('archiveRun').disabled=blocked||!g?.Archive||g.ArchiveInstalled
+$('archiveUndo').disabled=blocked||!g?.ArchiveInstalled
+$('auto').hidden=$('restore').hidden=!!g?.Archive&&!g.Files.length&&!g.Backups.length
+$('archHint').textContent=g?.ArchiveInstalled?'تغییرات آرشیو نصب شده‌اند. پیش از به‌روزرسانی بازی، آرشیو را بازگردان.':g?.Archive==='unity'?'بررسی آزمایشی متن‌های Unity و فونت‌های پویا. فونت تصویری TextMeshPro پشتیبانی نمی‌شود.':'بررسی آزمایشی LocRes و فونت خام در بسته‌های Unreal. به بسته‌های رمزگذاری‌شده و IoStore دست نمی‌زنیم.'
 $('auto').disabled=blocked||!g?.Files.length
 $('restore').disabled=blocked||!g?.Backups.length
 $('info').textContent=g?'\u2066'+g.Name+'\u2069 — '+(g.Files.length?digits(g.Files.length)+' فایل قابل ترجمه ('+[...new Set(g.Files.map(f=>f.split('.').pop().toUpperCase()))].join('، ')+'). نمایش فارسی به بازی بستگی دارد.':g.Backups.length?'نسخهٔ اصلی قابل بازگردانی است.':g.Packed?'فایل قابل ترجمه پیدا نشد. بسته‌های بازی به ابزار اختصاصی نیاز دارند.':'فایل زبان سازگار پیدا نشد.')+(g.Skipped?' • ردشده '+digits(g.Skipped):''):list.length?'':'بازی نصب‌شده پیدا نشد.'
+if(g?.Archive&&!g.Files.length)$('info').textContent=g.Name+' — '+g.Engine
 if(g?.Frost){
 $('auto').disabled=blocked||g.Patched||!g.FrostReady;$('restore').disabled=blocked||!g.Patched
 $('info').textContent=g.Patched?'پشتیبان Frostpunk موجود است. برای نصب مجدد ابتدا بازگردانی کن.':!g.FrostReady?'آرشیوهای زبان و فونت کامل یا یکتا نیستند.':'فارسی‌ساز آزمایشی Frostpunk • آرشیو زبان و فونت وزیرمتن • ادامهٔ خودکار'
@@ -275,19 +285,34 @@ busy=false;controls()
 }
 $('scan').onclick=scan
 const fpTokens=/<[^<>\n]+>|\{[^{}\n]*\}|\[[^\]\n]+\]|%(?:\d+\$)?[-+.\d]*[A-Za-z%]|\\[nrt]|\r\n|[\r\n\t]|\$\w+\$|&\w+;/g
-async function frostJob(undo){
+$('archiveRun').onclick=()=>frostJob(false,true)
+$('archiveUndo').onclick=()=>frostJob(true,true)
+async function frostJob(undo,archive=false){
+ const game=list[$('library').selectedIndex]
+ const prefix=archive?'arc':'fp'
+ const glossary=archive?game.Name+(game.Name.toLowerCase()==='wingspan'?' • Preserve Latin scientific names. Wingspan: nectar = شهد, habitat = زیستگاه, flock = دستهٔ پرندگان.':game.Name.toLowerCase()==='frostpunk 2'?' • Frostpunk 2: heatstamps = مُهر گرما, tension = تنش, trust = اعتماد.':''):'Frostpunk. Hope = امید, Discontent = نارضایتی, Generator = ژنراتور, Coal = زغال‌سنگ, Steam Core = هستهٔ بخار.'
+ if(archive&&undo){if(!confirm('بازی را ببند. تغییرات آرشیو SteamPod بازگردانی شوند؟'))return}
+ else if(archive){
+ if(!confirm('بازی را ببند و زبانش را روی انگلیسی بگذار. این قابلیت آزمایشی است. ابتدا فایل‌ها بررسی می‌شوند. در صورت سازگاری، مترجم در صورت نیاز دانلود و ترجمه نصب می‌شود. ممکن است همهٔ متن‌ها و فونت‌ها پشتیبانی نشوند. ادامه می‌دهی؟'))return
+ }else
  if(!confirm(undo?'بازی را ببند. آرشیوهای اصلی برگردند؟':'بازی را ببند و زبان بازی را روی انگلیسی بگذار. بعد از ترجمه، دو آرشیو با پشتیبان‌گیری جایگزین می‌شوند. فضای آزاد به اندازهٔ هر دو آرشیو لازم است. ادامه می‌دهی؟'))return
- if(!undo&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
  busy=true;controls();stop=false;$('pause').disabled=undo;$('report').textContent=''
  try{
- if(undo){await api('fpundo');statusText('آرشیوهای اصلی برگشتند.');return}
+ if(undo){await api(prefix+'undo');statusText('آرشیوهای اصلی برگشتند.');return}
  statusText('در حال بررسی آرشیوهای زبان و فونت…')
- let {rows,stamp,fonts}=await api('fpread')
+ let {rows,stamp,fonts,skipped}=await api(prefix+'read')
+ if(stop)return statusText('بررسی متوقف شد. فایلی تغییر نکرد.')
+ if(typeof window!=='undefined'&&$('ai').dataset.state!=='ready'){
+ busy=false
+ let ok=await prepare(true)
+ busy=true;controls()
+ if(!ok)return statusText('اول راه‌اندازی مترجم را تکمیل کن.')
+ }
  let key=stamp+'-'+$('model').value
  let values=await api('fpload',key)
  let memory=new Map()
  $('bar').max=rows.length
- $('report').textContent=digits(rows.length+' متن و '+fonts+' فونت سازگار پیدا شد.')
+ $('report').textContent=digits(rows.length+' متن و '+fonts+' فونت سازگار پیدا شد.'+(skipped?' موارد خوانده‌نشده '+skipped:''))
  let save=()=>api('fpsave',key,{text:JSON.stringify(values)})
  let i=0
  try{
@@ -299,7 +324,7 @@ async function frostJob(undo){
  let v=memory.get(s)
  if(!v&&/[a-z]/i.test(line)){
  statusText('ترجمهٔ متن '+i+' از '+rows.length)
- let res=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:'Frostpunk. Hope = امید, Discontent = نارضایتی, Generator = ژنراتور, Coal = زغال‌سنگ, Steam Core = هستهٔ بخار. Concise menu labels, conversational dialogue. Keep every @@number@@ exactly in order.',line,context:'Localization key: '+id})})
+ let res=await fetch('translate',{method:'POST',body:JSON.stringify({model:$('model').value,game:glossary+' Concise menu labels, conversational dialogue. Keep every @@number@@ exactly in order.',line,context:'Localization key: '+id})})
  if(!res.ok)throw Error('اتصال به Ollama یا مدل انتخابی برقرار نشد.')
  let data=await res.json(),t=data.response?.trim()
  if(!t||/[\r\n]/.test(t)||data.done_reason=='length'||(t.match(/@@\d+@@/g)||[]).join()!=tags.map((_,j)=>'@@'+j+'@@').join())throw Error('خروجی مدل برای '+id+' معتبر نبود. ترجمه را دوباره ادامه بده.')
@@ -314,7 +339,7 @@ async function frostJob(undo){
  if(stop)return statusText('ترجمه ذخیره شد.')
  $('pause').disabled=true;$('bar').value=i
  statusText('در حال بازسازی و بررسی آرشیوها…')
- await api('fpapply','',{text:JSON.stringify({stamp,values})})
+ await api(prefix+'apply','',{text:JSON.stringify({stamp,values})})
  statusText('نصب شد. بازی را با زبان انگلیسی اجرا کن.')
  }catch(e){statusText(e.message)}
  finally{$('pause').disabled=true;await scan()}

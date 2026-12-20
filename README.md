@@ -23,3 +23,13 @@ Run python prepare.py once before building on Windows. The installer includes Py
 SteamPod infers the engine from installed files. The library reports translation support independently. Search by game or engine and filter to compatible or experimental entries. A match means at least one readable English resource, without a guarantee of complete coverage or Persian rendering. Review the listed paths before applying. Loose files use adjacent .bazbak backups and can be restored if unmodified.
 
 The scanner accepts UTF-8 files up to 8 MiB. English-marked SRT, WebVTT, ASS, SSA, SBV and LRC files use cue-aware extraction. Inside language folders it also accepts direct string values in English JSON objects, simple unescaped properties and single-line CSV/TSV tables with an explicit English column after the first field. Only identified text spans are rewritten. Archives need game-specific support. A detected engine does not grant archive support.
+
+## Experimental Unity and Unreal archives
+
+Steam app IDs 1054490 (Wingspan) and 1601580 (Frostpunk 2) select the Unity and Unreal readers. The archive action is separate from loose-file translation. It requires English text and a compatible font. Close the game, set English and use the archive action. Restore before updating. Compatibility with these two titles is unconfirmed. Keep an independent copy of important files.
+
+* UnityPy reads serialized assets and bundles up to 768 MiB each. The adapter targets selected English JSON and multilingual CSV TextAssets, readable Unity Localization StringTables and I2 tables. It reshapes explicit lines and replaces recognized embedded font data with Vazirmatn. Static TMP atlases, stripped MonoBehaviour layouts, external catalogs and runtime text wrapping can require per-game work. Originals are stored in .steampod-archives.
+* repak lists standard readable PAKs and extracts English LocRes v1–3 and matching raw font files. SteamPod writes a separate Content/Paks/~mods/SteamPod_P.pak (V11), with logical Unicode and right-to-left marks for Slate. Restore removes the generated package after a hash check. Games must load override PAKs. Cooked fonts, encrypted packages and IoStore are outside this reader.
+* Checkpoint storage is local. No original game content is bundled. One compatible table or font is insufficient evidence of complete coverage. UI alignment, line wrapping and coverage need in-game verification.
+
+Build preparation downloads [UnityPy](https://github.com/K0lb3/UnityPy) and [repak](https://github.com/trumank/repak) with their licenses. The reference for the LocRes format is [UnrealLocres](https://github.com/akintos/UnrealLocres). On Linux, test_archives.py requires UnityPy 1.23.0 and REPAK pointing to the Linux repak CLI.

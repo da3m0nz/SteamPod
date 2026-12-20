@@ -31,6 +31,7 @@ jobs:
           node test_frost.js
           python prepare.py
           ./engine/python.exe -I -B test_frost.py
+          ./engine/python.exe -I -B test_archives.py
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o SteamPod.exe main.go scan.go engines.go ollama.go
       - name: Package and test installation
         shell: pwsh

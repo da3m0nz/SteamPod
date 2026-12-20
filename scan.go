@@ -17,13 +17,15 @@ import (
 )
 
 type Game struct {
-	Engine          string
-	FrostReady      bool
-	Frost, Patched  bool
-	Name            string
-	Files, Backups  []string
-	Packed, Skipped int
-	root            string
+	Archive          string
+	ArchiveInstalled bool
+	Engine           string
+	FrostReady       bool
+	Frost, Patched   bool
+	Name             string
+	Files, Backups   []string
+	Packed, Skipped  int
+	root             string
 }
 
 var packed = regexp.MustCompile(`(?i)\.(pak|utoc|ucas|assets|bundle|dat|locres|archive|bank|bin|rpa|pck|rgss3a|rgss2a|rgssad|bsa)$`)
@@ -85,6 +87,7 @@ func scan(paths []string) []Game {
 				g.Patched = err == nil
 			}
 			var detector detection
+			var unityFiles, unrealFiles bool
 			filepath.WalkDir(root, func(path string, f os.DirEntry, e error) error {
 				if e != nil {
 					g.Skipped++
@@ -100,6 +103,12 @@ func scan(paths []string) []Game {
 					g.Packed++
 				}
 				ext := strings.ToLower(filepath.Ext(s))
+				switch ext {
+				case ".assets", ".bundle", ".unity3d":
+					unityFiles = true
+				case ".pak", ".locres":
+					unrealFiles = true
+				}
 				if ext == ".pck" {
 					detector.checkPCK(path)
 				}
@@ -122,6 +131,24 @@ func scan(paths []string) []Game {
 				return nil
 			})
 			detector.finish(&g)
+			if !g.Frost {
+				switch {
+				case f.Name() == "appmanifest_1054490.acf" || strings.EqualFold(g.Name, "Wingspan"):
+					g.Engine = "Unity"
+				case f.Name() == "appmanifest_1601580.acf" || strings.EqualFold(g.Name, "Frostpunk 2"):
+					g.Engine = "Unreal Engine 5"
+				}
+				_, err := os.Stat(filepath.Join(root, ".steampod-archives", "inventory.json"))
+				g.ArchiveInstalled = err == nil
+				if g.Engine == "Unity" && unityFiles {
+					g.Archive = "unity"
+				} else if strings.HasPrefix(g.Engine, "Unreal Engine") && unrealFiles {
+					g.Archive = "ue"
+				}
+				if g.ArchiveInstalled && g.Archive == "" {
+					g.Archive = "restore"
+				}
+			}
 			games = append(games, g)
 		}
 	}
@@ -217,7 +244,7 @@ func steam(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.ID >= 0 && q.ID < len(library) {
 		g := library[q.ID]
-		if g.Frost && strings.HasPrefix(q.Op, "fp") {
+		if (g.Frost && strings.HasPrefix(q.Op, "fp")) || (g.Archive != "" && (strings.HasPrefix(q.Op, "arc") || q.Op == "fpload" || q.Op == "fpsave")) {
 			frost(w, g, q.Op, q.File, q.Text)
 			return
 		}
@@ -299,10 +326,14 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 			return
 		}
 		io.WriteString(w, "{}")
-	case "fpapply", "fpundo", "fpread":
+	case "fpapply", "fpundo", "fpread", "arcread", "arcapply", "arcundo":
 		exe, _ := os.Executable()
 		dir := filepath.Join(filepath.Dir(exe), "engine")
-		cmd := exec.Command(filepath.Join(dir, "python.exe"), "-I", "-B", filepath.Join(dir, "frost.py"), g.root, op)
+		script := "frost.py"
+		if strings.HasPrefix(op, "arc") {
+			script = "archives.py"
+		}
+		cmd := exec.Command(filepath.Join(dir, "python.exe"), "-I", "-B", filepath.Join(dir, script), g.root, op, g.Archive)
 		cmd.Dir = dir
 		if data == "" {
 			data = "{}"
@@ -310,7 +341,7 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 		cmd.Stdin = strings.NewReader(data)
 		b, e := cmd.Output()
 		if e != nil || !json.Valid(b) {
-			fail("اجرای ماژول Frostpunk ناموفق بود")
+			fail("اجرای ماژول آرشیو ناموفق بود")
 			return
 		}
 		w.Write(b)
