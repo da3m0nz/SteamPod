@@ -28,6 +28,14 @@ async function test(){
  await run(0);await run(2)
  assert.equal(calls,prev)
  assert.equal(m.size,4)
+ const id=JSON.stringify(['steam','a',1,'','Coal'])
+ store.set('["overrides","frostpunk"]',{dialogues:[[id,'سوخت']]})
+ m=await load('Frostpunk')
+ m.file='a'
+ assert.deepEqual(await chunkAt(0,2,()=> 'Coal',p,'Frostpunk','',m),['زغال‌سنگ','سوخت'])
+ m.file='b'
+ assert.deepEqual(await chunkAt(0,2,()=> 'Coal',p,'Frostpunk','',m),['زغال‌سنگ','زغال‌سنگ'])
+ assert.equal(calls,prev)
  assert.equal((await load('Another Game')).size,0)
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

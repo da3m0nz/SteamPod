@@ -67,3 +67,9 @@ To reproduce the terminology benchmark start SteamPod with an isolated LOCALAPPD
 Select the game and open **ویرایش فرهنگ بازی انتخاب‌شده**, or use the manual editor with the same game name. Close the game before applying. SteamPod saves the preferred equivalent across local translation profiles. Changes use the English source and the previous Persian word or phrase, protecting markup, longer terms and unrelated lines. The editor makes no translation requests. Ambiguous matches, missing archive checkpoints and externally changed files can block a change.
 
 Loose resources are reconstructed against the verified English backup. For supported installed archives SteamPod stages a rebuild from the original resources with cached translated rows. The original restoration backups remain in place. Archive staging needs additional temporary disk space. Previous installations with multiple conflicting caches may need a restore and reinstall from memory. Save open manual outputs again to export the updated file. Previously downloaded copies are outside the app's control.
+
+## Dialogue editor
+
+Close the game, select it and choose **ویرایش دیالوگ‌ها**. Search either language, edit any number of rows across pages and apply once. The editor validates placeholders and numbers. Installed loose files require their original backups. Supported archives require a matching local translation checkpoint and temporary disk space for rebuilding. No model calls are made by the editor.
+
+Explicit edits are stored by game name, import route, file, position, optional localization key and English text. This keeps identical lines in different scenes independent. Changing a file's name, source or row order may prevent reuse. For a named manual import, edit the open translated output and export it again. The editor cannot modify previously exported copies.

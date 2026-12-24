@@ -33,6 +33,7 @@ jobs:
           node test_groups.js
           node test_memory.js
           node test_editor.js
+          node test_dialogues.js
           python prepare.py
           ./engine/python.exe -I -B test_frost.py
           ./engine/python.exe -I -B test_archives.py
