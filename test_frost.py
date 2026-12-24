@@ -40,6 +40,19 @@ class Frost(unittest.TestCase):
         p.write_bytes(saved)
         run(self.root,'fpundo',{})
         self.assertEqual(self.snapshot(),self.orig)
+    def test_revise(self):
+        run(self.root,'fpapply',dict(self.q,cache='terms'))
+        info=run(self.root,'fpeditread',{})
+        self.assertEqual(info['cache'],'terms')
+        self.assertEqual(info['stamp'],self.q['stamp'])
+        info['values']=['شهر {0}','زغال']
+        run(self.root,'fpeditwrite',info)
+        dat=self.d/'localizations.dat'
+        records=index(self.d/'localizations.idx',dat)[1]
+        self.assertEqual(parse(extract(dat,records[english]))[1][1],visual('زغال'))
+        with self.assertRaises(ValueError):run(self.root,'fpeditwrite',info)
+        run(self.root,'fpundo',{})
+        self.assertEqual(self.snapshot(),self.orig)
     def test_failure(self):
         original=os.replace
         def fail(a,b):

@@ -33,6 +33,18 @@ dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px 
 <div class=row><label for=groupSize>اندازهٔ گروه</label><select id=groupSize><option value=1>تکی</option><option value=2 selected>۲ دیالوگ</option><option value=4>۴ دیالوگ</option></select></div>
 <small>اگر ترتیب یا تعداد سطرها در گروه تغییر کند، سطرها جدا ترجمه می‌شوند. بهتر است متن‌های چندمتغیره را بازبینی کنی.</small>
 <label><input type=checkbox id=skipMemory> اجرای این ترجمه بدون فرهنگ و حافظهٔ بازی</label>
+<div class=actions><button id=editTerms>ویرایش فرهنگ بازی انتخاب‌شده</button></div>
+<dialog id=termEditor style="width:min(500px,90vw)">
+<h2 id=editGame></h2>
+<label for=editWord>اصطلاح انگلیسی</label>
+<select id=editWord dir=ltr style="width:100%"></select>
+<label for=editFa>معادل فارسی</label>
+<input id=editFa dir=rtl maxlength=80 style="width:100%">
+<p id=editPreview style="white-space:pre-wrap"></p>
+<small>بازی را ببند. تغییر روی حافظه و فایل‌های نصب‌شدهٔ همین بازی اعمال می‌شود. برای خروجی دستی، فایل را دوباره ذخیره کن.</small>
+<p id=editMessage role=status></p>
+<div class=actions><button id=editApply>اعمال در همهٔ دیالوگ‌ها</button><button id=editClose>بستن</button></div>
+</dialog>
 <details><summary id=termInfo>حافظه و اصطلاحات بازی</summary><div>معادل‌ها و ترجمه‌ها روی همین دستگاه ذخیره می‌شن. استخراج خودکار ممکنه اشتباه کنه.</div><div id=termList dir=auto style="white-space:pre-line;max-height:220px;overflow:auto"></div></details>
 <div><label><input type=checkbox id=review> بازبینی سطرهای دارای چند نشانه پیش از نصب</label></div>
 <dialog id=reviewDialog><div class=row><h2>بازبینی نشانه‌های بازی</h2><span id=position></span></div>
@@ -68,6 +80,7 @@ dialog{color:var(--ink);background:var(--paper);width:min(540px,92%);border:1px 
 <h2>ترجمهٔ فایل شخصی</h2>
 <p>زیرنویس SRT یا VTT یا متن سادهٔ TXT با کدگذاری UTF-8</p>
 <input type=file id=file accept=".srt,.vtt,.txt">
+<button id=editManual>ویرایش فرهنگ فایل دستی</button>
 <input id=game dir=auto placeholder="نام بازی یا راهنمای اصطلاحات" style="width:100%;margin:10px 0">
 <button id=run>شروع / ادامه</button></section>
 <section>
@@ -156,7 +169,7 @@ $('quit').onclick=async()=>{await fetch('quit',{method:'POST'}).catch(()=>{});do
 $('run').onclick=async()=>{
 let f=$('file').files[0];if(!f)return statusText('اول فایل را انتخاب کن.')
 if(!busy&&typeof window!=='undefined'&&$('ai').dataset.state!=='ready'&&!await prepare(true))return
-let locked=['skipMemory','review','groupSize','benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
+let locked=['editTerms','editManual','skipMemory','review','groupSize','benchRun','pick','archiveRun','archiveUndo','findGame','compatible','prepare','retry','run','file','model','game','scan','library','auto','restore','quit'];locked.forEach(x=>$(x).disabled=true);for(let b of $('gamesList').children||[])b.disabled=true;$('pause').disabled=false;stop=false
 try{
 if(!source){
 let ext=f.name.split('.').pop().toLowerCase()
@@ -167,6 +180,7 @@ let s=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
 }
 const name=$('game').value.trim()
 if(!name){$('termInfo').textContent='برای ذخیرهٔ حافظه، نام بازی را وارد کن.';$('termList').textContent=''}
+manualGame=name.toLowerCase()
 const cache=name?await gameMemory(name,jobs.map(n=>source[n].trim()),tokens,'manual'):new Map()
 while(i<jobs.length&&!stop){
  statusText('در حال ترجمهٔ سطر '+(i+1)+' از '+jobs.length)
@@ -364,9 +378,11 @@ async function gameMemory(game,lines,pattern,kind){
  }
  const key=JSON.stringify([kind,game.trim().toLowerCase(),model,groupSize()])
  const saved=await api('tmread',key)
+ const custom=await api('tmread',JSON.stringify(['overrides',game.trim().toLowerCase()]))
  const {known,candidates}=findTerms(game,lines,pattern)
  const terms=new Map((saved.terms||[]).filter(([k,v])=>/^[a-zA-Z ]+$/.test(k)&&typeof v==='string'&&v.trim()))
  for(const [s,t] of known)terms.set(s,t)
+ for(const [s,t] of custom.terms||[])terms.set(s,t)
  const pending=candidates.filter(s=>!terms.has(s)).slice(0,128)
  for(let i=0;i<pending.length;i+=groupSize()){
   if(stop)throw Error('استخراج اصطلاحات متوقف شد.')
@@ -384,6 +400,7 @@ async function gameMemory(game,lines,pattern,kind){
  }
  const mem=new Map(saved.entries||[])
  mem.terms=terms
+ mem.aliases=new Map(custom.aliases||[])
  mem.mask=terms.size?new RegExp(pattern.source+'|\\b(?:'+[...terms.keys()].filter(s=>/^[a-zA-Z ]+$/.test(s)).sort((a,b)=>b.length-a.length).map(k=>k===k.toLowerCase()?k.replace(/[a-z]/g,c=>'['+c+c.toUpperCase()+']'):k).join('|')+')\\b','g'):pattern
  mem.lookup=s=>terms.get(s)||terms.get(s.toLowerCase())
  mem.save=async(original=[],translated=[])=>{
@@ -419,10 +436,17 @@ function consistent(line,raw,memory){
  }
  for(const [term,count] of required){
   const fa=memory.lookup(term)
-  if(raw.split(fa).length-1>=count)continue
   const key=term.toLowerCase()
+  const past=memory.aliases?.get(term)||memory.aliases?.get(key)||[]
+  for(const alias of past){
+   if(!/^[\p{Script=Arabic}\p{M}‌ ]+$/u.test(alias)||fa.includes(alias))continue
+   const re=new RegExp('(?<![\\p{L}\\p{M}‌])'+alias+'(?![\\p{L}\\p{M}‌])','gu')
+   if((raw.match(re)||[]).length===count)raw=raw.replace(re,()=>fa)
+  }
+  if(raw.split(fa).length-1>=count)continue
   let variant=Object.hasOwn(variants,key)?variants[key].source:term
   if(key==='generator'&&/\b(device|machine|equipment)\b/i.test(line))variant='Generator'
+  for(const alias of past)if(/^[\p{Script=Arabic}\p{M}‌ ]+$/u.test(alias))variant+='|'+alias
   const matches=new RegExp('(?<![\\p{L}\\p{M}‌])(?:'+variant+')(?![\\p{L}\\p{M}‌])','giu')
   if((raw.match(matches)||[]).length===count)raw=raw.replace(matches,()=>fa)
  }
@@ -621,7 +645,7 @@ for(let el of [$('findGame'),$('compatible'),...Array.from($('gamesList').childr
 Array.from($('gamesList').children||[]).forEach((b,i)=>b.setAttribute('aria-pressed',i===$('library').selectedIndex))
 for(let k of ['prepare','retry','pick','benchRun'])$(k).disabled=blocked
 let g=list[$('library').selectedIndex]
-for(let k of ['skipMemory','review','groupSize','scan','library','file','model','game','run','quit'])$(k).disabled=blocked
+for(let k of ['editTerms','editManual','skipMemory','review','groupSize','scan','library','file','model','game','run','quit'])$(k).disabled=blocked
 $('archivePanel').hidden=!g?.Archive
 $('archiveRun').disabled=blocked||!g?.Archive||g.ArchiveInstalled
 $('archiveUndo').disabled=blocked||!g?.ArchiveInstalled
@@ -711,11 +735,187 @@ async function frostJob(undo,archive=false){
  await memory.save(rows.map(r=>r[1]),values)
  if($('review').checked)await save()
  statusText('در حال بازسازی و بررسی آرشیوها…')
- await api(prefix+'apply','',{text:JSON.stringify({stamp,values})})
+ await api(prefix+'apply','',{text:JSON.stringify({stamp,values,cache:key})})
  statusText('نصب شد. بازی را با زبان انگلیسی اجرا کن.')
  }catch(e){statusText(e.message)}
  finally{$('pause').disabled=true;await scan()}
 }
+// Each row must contain both the English source term and its Persian
+// equivalent. Never search or rewrite markup, IDs or placeholder payloads.
+function termRewriter(term,old,next,terms){
+ if(!/^[a-zA-Z ]+$/.test(term)||!old||!next)throw Error('اصطلاح نامعتبر است.')
+ const names=[...terms.keys()].filter(s=>/^[a-zA-Z ]+$/.test(s)).sort((a,b)=>b.length-a.length)
+ const en=new RegExp('\\b(?:'+names.map(k=>k===k.toLowerCase()?k.replace(/[a-z]/g,c=>'['+c+c.toUpperCase()+']'):k).join('|')+')\\b','g')
+ const quote=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+ const words=[...new Set([...terms.values(),old,next])].sort((a,b)=>b.length-a.length)
+ const fa=new RegExp('(?<![\\p{L}\\p{M}‌])(?:'+words.map(quote).join('|')+')(?![\\p{L}\\p{M}])','gu')
+ return (source,value,pattern)=>{
+  const count=(source.replace(pattern,' ').match(en)||[]).filter(s=>s===term||s.toLowerCase()===term).length
+  if(!count||old===next)return value
+  let hits=0,done=0
+  const combined=new RegExp('(?:'+pattern.source+')|('+fa.source+')','gu')
+  const out=value.replace(combined,(s,word)=>{
+   if(word===next)done++
+   if(word!==old)return s
+   hits++;return next
+  })
+  if(hits+done!==count||JSON.stringify(value.match(pattern))!==JSON.stringify(out.match(pattern)))
+   throw Error('معادل مبهم یا پیدا نشد. تغییری ذخیره نشد. '+source.slice(0,150))
+  return out
+ }
+}
+function termKey(name){return JSON.stringify(['overrides',name.trim().toLowerCase()])}
+async function loadBook(name){
+ const id=name.trim().toLowerCase(),records=[],terms=new Map()
+ const prefs=await api('tmread',termKey(id))
+ for(const kind of ['steam','archive','manual']){
+  for(const model of Array.from($('model').options,o=>o.value)){
+   for(const size of [1,2,4]){
+    const key=JSON.stringify([kind,id,model,size])
+    const data=await api('tmread',key)
+    if(!data.terms)continue
+    records.push({key,kind,data,model,size})
+    for(const [word,fa] of data.terms)terms.set(word,fa)
+   }
+  }
+ }
+ for(const [word,fa] of prefs.terms||[])terms.set(word,fa)
+ return {name,id,records,terms,prefs}
+}
+async function commitBook(book,game,word,next){
+ const {terms,records,prefs,id}=book
+ const old=terms.get(word),actions=[],undo=[]
+ let count=0,cacheCount=0,manual=[]
+ const rewrite=termRewriter(word,old,next,terms)
+ const store=(key,before,after)=>{
+  const put=data=>api('tmwrite',key,{text:JSON.stringify(data)})
+  actions.push(async()=>{await put(after);return ()=>put(before)})
+ }
+ for(const {key,kind,data} of records){
+  const local=new Map(data.terms)
+  const apply=termRewriter(word,local.get(word)||old,next,new Map([...terms,...local]))
+  const pattern=kind==='archive'?fpTokens:kind==='manual'?tokens:resourceTokens
+  const entries=data.entries.map(([s,v])=>{
+   const t=apply(s,v,pattern)
+   if(t!==v)cacheCount++
+   return [s,t]
+  })
+  local.set(word,next)
+  store(key,data,{terms:[...local],entries})
+ }
+ const overrides=new Map(prefs.terms||[])
+ overrides.set(word,next)
+ const aliases=new Map(prefs.aliases||[])
+ aliases.set(word,[...new Set([...(aliases.get(word)||[]),old,...records.map(r=>new Map(r.data.terms).get(word)).filter(Boolean)])].filter(v=>v!==next))
+ store(termKey(id),prefs,{terms:[...overrides],aliases:[...aliases]})
+ if(source&&manualGame===id){
+  for(const n of jobs.slice(0,i)){
+   const value=rewrite(source[n],output[n],tokens)
+   if(value!==output[n])manual.push([n,value])
+  }
+ }
+ for(const file of game?.Backups||[]){
+  const before=await api('editread',file)
+  const values=before.lines.map((s,n)=>rewrite(s,before.values[n],resourceTokens))
+  const changed=values.filter((v,n)=>v!==before.values[n]).length
+  if(!changed)continue
+  count+=changed
+  actions.push(async()=>{
+   const {hash}=await api('editwrite',file,{hash:before.hash,values})
+   return ()=>api('editwrite',file,{hash,values:before.values})
+  })
+ }
+ if(game?.Patched||game?.ArchiveInstalled){
+  const prefix=game.Patched?'fp':'arc'
+  const {rows,stamp,cache,revision}=await api(prefix+'editread')
+  const candidates=[]
+  for(const r of records.filter(r=>r.kind==='archive')){
+   const key='terms1-'+stamp+'-'+r.model+(r.size===1?'':'-g'+r.size)
+   if(cache&&key!==cache)continue
+   const before=await api('fpload',key)
+   if(!before.length)continue
+   const values=before.map((v,n)=>rewrite(rows[n][1],v,fpTokens))
+   if(values.length===rows.length)candidates.push({key,values})
+   if(!values.some((v,n)=>v!==before[n]))continue
+   const put=data=>api('fpsave',key,{text:JSON.stringify(data)})
+   actions.push(async()=>{await put(values);return ()=>put(before)})
+  }
+  if(!candidates.length||candidates.some(c=>JSON.stringify(c.values)!==JSON.stringify(candidates[0].values)))
+   throw Error('نسخهٔ ترجمهٔ نصب‌شده در حافظه مشخص نیست. هیچ تغییری ذخیره نشد.')
+  const {key,values}=candidates[0]
+  const before=await api('fpload',key)
+  const changed=values.filter((v,n)=>v!==before[n]).length
+  count+=changed
+  if(changed)actions.push(()=>api(prefix+'editwrite','',{text:JSON.stringify({stamp,values,revision,cache:key})}))
+ }
+ try{
+  for(const action of actions)undo.push(await action())
+ }catch(e){
+  let failed=false
+  for(const rollback of undo.reverse())try{await rollback()}catch{failed=true}
+  if(failed)throw Error('بازگشت کامل نشد. فایل‌های پشتیبان را بررسی کن.')
+  throw e
+ }
+ for(const [n,v] of manual)output[n]=v
+ terms.set(word,next)
+ $('termList').textContent=[...terms].map(([s,t])=>s+' — '+t).join('\n')
+ $('termInfo').textContent=book.name+' · '+digits(terms.size)+' اصطلاح'
+ return digits(count+' سطر نصب‌شده، '+cacheCount+' رکورد حافظه و '+manual.length+' سطر خروجی دستی اصلاح شد.')
+}
+let manualGame=''
+async function openTerms(manual){
+ if(busy||preparing||testing)return
+ const selected=list[$('library').selectedIndex]
+ const match=manual?list.findIndex(g=>g.Name.trim().toLowerCase()===$('game').value.trim().toLowerCase()):-1
+ if(match>=0)$('library').selectedIndex=match
+ const game=manual?list[match]:selected
+ const name=manual?$('game').value.trim():game?.Name
+ if(!name)return statusText('اول بازی را انتخاب کن یا نام بازی را وارد کن.')
+ const dialog=$('termEditor'),word=$('editWord'),fa=$('editFa'),save=$('editApply'),msg=$('editMessage')
+ busy=true;controls()
+ let pending=false
+ dialog.oncancel=e=>{if(pending)e.preventDefault()}
+ dialog.onclose=()=>{busy=false;controls()}
+ $('editClose').onclick=()=>dialog.close()
+ $('editGame').textContent='فرهنگ '+name
+ word.disabled=fa.disabled=false;word.replaceChildren();fa.value='';save.disabled=true
+ $('editPreview').textContent=''
+ msg.textContent='در حال خواندن حافظه…'
+ dialog.showModal()
+ try{
+  let book=await loadBook(name)
+  if(!dialog.open)return
+  if(!book.terms.size){msg.textContent='هنوز اصطلاحی برای این بازی ذخیره نشده.';return}
+  for(const [s,t] of book.terms)word.add(new Option(s+' — '+t,s))
+  word.onchange=()=>{
+   fa.value=book.terms.get(word.value)
+   msg.textContent=''
+   save.disabled=true
+   const sample=book.records.flatMap(r=>r.data.entries.slice(0,500)).find(([s,t])=>s.toLowerCase().includes(word.value.toLowerCase())&&t.includes(fa.value))
+   $('editPreview').textContent=sample?sample.join('\n'):''
+  }
+  word.onchange()
+  fa.oninput=()=>{save.disabled=fa.value.trim()===book.terms.get(word.value)||!fa.value.trim()}
+  save.onclick=async()=>{
+   const next=fa.value.trim().replace(/[يك]/g,c=>c==='ي'?'ی':'ک')
+   if(!/^[\p{Script=Arabic}\p{M}‌ ]{1,80}$/u.test(next)||/[۰-۹٠-٩]/.test(next)||!/[آ-ی]/.test(next)){msg.textContent='یک معادل فارسی بدون عدد و نشانه وارد کن.';return}
+   pending=save.disabled=word.disabled=fa.disabled=$('editClose').disabled=true
+   msg.textContent='در حال بررسی و اصلاح فایل‌ها…'
+   try{
+    const result=await commitBook(book,game,word.value,next)
+    statusText(result);msg.textContent=result
+    word.options[word.selectedIndex].textContent=word.value+' — '+next
+    $('editPreview').textContent=''
+    save.disabled=true
+    book=await loadBook(name)
+   }catch(e){msg.textContent=e.message;save.disabled=false}
+   finally{pending=$('editClose').disabled=false;word.disabled=fa.disabled=false}
+  }
+ }catch(e){msg.textContent=e.message}
+}
+$('editTerms').onclick=()=>openTerms(false)
+$('editManual').onclick=()=>openTerms(true)
+
 const resourceTokens=/<[^<>\n]+>|\{[^{}\n]*\}|\[[A-Z_0-9]+\]|%(?:\d+\$)?[-+.\d]*[A-Za-z%]|\\[Nnhtr]|\$\w+\$|&\w+;|@@\d+@@/g
 async function batch(undo){
 let g=list[$('library').selectedIndex],files=undo?g.Backups:g.Files

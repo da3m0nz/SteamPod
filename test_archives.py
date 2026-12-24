@@ -40,6 +40,11 @@ class Archives(unittest.TestCase):
         objects=UnityPy.load(path.read_bytes()).objects
         self.assertIn(ar.visual('سلام {0}'),objects[0].read_typetree()['m_Script'])
         self.assertEqual(bytes(objects[1].read_typetree()['m_FontData']),ar.FONT)
+        edit=ar.execute(self.root,'unity','arceditread',{})
+        edit['values']=['درود {0}']
+        ar.execute(self.root,'unity','arceditwrite',edit)
+        obj=UnityPy.load(path.read_bytes()).objects[0]
+        self.assertIn(ar.visual('درود {0}'),obj.read_typetree()['m_Script'])
         ar.execute(self.root,'unity','arcundo',{})
         self.assertEqual(src,path.read_bytes())
     def test_ue(self):
@@ -67,6 +72,10 @@ class Archives(unittest.TestCase):
         out=d/'~mods'/ar.PATCH
         self.assertIn('سلام'.encode('utf-16le'),ar.pak('get',out,rel))
         self.assertEqual(ar.pak('get',out,typ),ar.FONT)
+        edit=ar.execute(self.root,'ue','arceditread',{})
+        edit['values']=['درود']
+        ar.execute(self.root,'ue','arceditwrite',edit)
+        self.assertIn('درود'.encode('utf-16le'),ar.pak('get',out,rel))
         ar.execute(self.root,'ue','arcundo',{})
         self.assertFalse(out.exists())
         self.assertEqual(old,path.read_bytes())

@@ -1,7 +1,7 @@
 """SteamPod archive adapters. Read inventory first, stage edits and re-open before install."""
 import csv, hashlib, io, json, os, re, struct, subprocess, sys, tempfile, gc
 from pathlib import Path
-from frost import check, visual, token, digest
+from frost import revise, check, visual, token, digest
 
 HERE=Path(__file__).resolve().parent
 if os.name=='nt':sys.path.insert(0,str(HERE/'readers'))
@@ -253,6 +253,7 @@ def restore_archive(root):
         if bak:os.replace(bak,p)
         else:p.unlink()
     manifest.unlink()
+    (folder/'translation.json').unlink(missing_ok=True)
     folder.rmdir()
     return {'restored':True}
 
@@ -279,6 +280,9 @@ def install(root,changes,cat):
 
 def execute(root,kind,op,q):
     root=root.resolve()
+    if op in ('arceditread','arceditwrite'):
+        exts={'.assets','.bundle','.unity3d'} if kind=='unity' else {'.pak','.locres','.ttf','.otf','.ufont'}
+        return revise(root,root/BACKUP,op,q,lambda p,o,d:execute(p,kind,o,d),lambda:candidates(root,exts))
     if op=='arcundo':return restore_archive(root)
     check(not (root/BACKUP).exists(),'اول نسخهٔ اصلی را بازگردان.')
     reader={'unity':unity,'ue':ue}[kind]
@@ -295,6 +299,11 @@ def execute(root,kind,op,q):
         check(cat.rows and cat.faces and len(cat.rows)==len(cat.values) and q['stamp']==cat.stamp(),'محتوای بازی عوض شده است. دوباره اسکن کن.')
         check(any(re.search('[آ-ی]',s) for s in cat.values),'خروجی فارسی نیست.')
         install(root,changes,cat)
+        if q.get('cache'):
+            try:(root/BACKUP/'translation.json').write_text(json.dumps({'cache':q['cache']}))
+            except Exception:
+                restore_archive(root)
+                raise
     return dict(installed=len(cat.rows))
 
 if __name__=='__main__':

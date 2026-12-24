@@ -272,7 +272,7 @@ func steam(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		files := g.Files
-		if q.Op == "restore" {
+		if q.Op == "restore" || q.Op == "editread" || q.Op == "editwrite" {
 			files = g.Backups
 		}
 		for _, s := range files {
@@ -283,6 +283,17 @@ func steam(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				ext := strings.ToLower(filepath.Ext(p))
+				if q.Op == "editread" || q.Op == "editwrite" {
+					if (q.Op == "editread") != (q.Values == nil) {
+						break
+					}
+					result, err := editResource(p, ext, q.Values, q.Hash)
+					if err != nil {
+						break
+					}
+					json.NewEncoder(w).Encode(result)
+					return
+				}
 				if q.Op == "read" {
 					b, e := change(p, "read", "", nil)
 					if e != nil {
@@ -349,7 +360,7 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 			return
 		}
 		io.WriteString(w, "{}")
-	case "fpapply", "fpundo", "fpread", "arcread", "arcapply", "arcundo":
+	case "fpeditread", "fpeditwrite", "arceditread", "arceditwrite", "fpapply", "fpundo", "fpread", "arcread", "arcapply", "arcundo":
 		exe, _ := os.Executable()
 		dir := filepath.Join(filepath.Dir(exe), "engine")
 		script := "frost.py"
@@ -371,4 +382,60 @@ func frost(w http.ResponseWriter, g Game, op, key, data string) {
 	default:
 		fail("درخواست نامعتبر")
 	}
+}
+
+// Reconstruct the installed rows from the original slot positions. Refuse to
+// write unless the recovered translations reproduce the entire current file.
+func editResource(p, ext string, values []string, expected string) (any, error) {
+	bad := fmt.Errorf("conflict")
+	for _, path := range []string{p, p + ".bazbak"} {
+		st, e := os.Lstat(path)
+		if e != nil || !st.Mode().IsRegular() || st.Size() > 32<<20 {
+			return nil, bad
+		}
+	}
+	b, e := os.ReadFile(p + ".bazbak")
+	if e != nil || len(b) < 128 || hash(b[128:]) != string(b[64:128]) {
+		return nil, bad
+	}
+	src := b[128:]
+	current, e := os.ReadFile(p)
+	h := string(b[:64])
+	if e != nil || hash(current) != h {
+		return nil, bad
+	}
+	if values == nil {
+		a, z := readSlots(src, ext, true), readSlots(current, ext, true)
+		if len(a) != len(z) {
+			return nil, bad
+		}
+		var lines, translated []string
+		for i, item := range a {
+			if translatable(item.text) {
+				lines = append(lines, item.text)
+				translated = append(translated, z[i].text)
+			}
+		}
+		test, e := patchSlots(src, ext, translated)
+		if e != nil || !bytes.Equal(test, current) {
+			return nil, bad
+		}
+		return map[string]any{"lines": lines, "values": translated, "hash": h}, nil
+	}
+	out, e := patchSlots(src, ext, values)
+	if e != nil || expected != h || len(out) > 32<<20 || bytes.Count(src, []byte("-->")) != bytes.Count(out, []byte("-->")) {
+		return nil, bad
+	}
+	if e = replace(p, out); e != nil {
+		return nil, e
+	}
+	next := hash(out)
+	copy(b, next)
+	if e = replace(p+".bazbak", b); e != nil {
+		if err := replace(p, current); err != nil {
+			return nil, err
+		}
+		return nil, e
+	}
+	return map[string]string{"hash": next}, nil
 }

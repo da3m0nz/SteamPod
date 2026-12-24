@@ -160,8 +160,12 @@ type slot struct {
 	text       string
 }
 
-func slots(b []byte, ext string) []slot {
-	if len(b) > 8<<20 || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+func translatable(text string) bool {
+	return len(text) < 16000 && latin.MatchString(markup.ReplaceAllString(text, "")) && !strings.ContainsAny(text, "\r\n") && !strings.Contains(text, "://")
+}
+func slots(b []byte, ext string) []slot { return readSlots(b, ext, false) }
+func readSlots(b []byte, ext string, all bool) []slot {
+	if len(b) > 32<<20 || (!all && len(b) > 8<<20) || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
 		return nil
 	}
 	off := 0
@@ -170,7 +174,7 @@ func slots(b []byte, ext string) []slot {
 	}
 	var out []slot
 	add := func(start, end int, text string) {
-		if len(text) < 16000 && latin.MatchString(markup.ReplaceAllString(text, "")) && !strings.ContainsAny(text, "\r\n") && !strings.Contains(text, "://") {
+		if all || translatable(text) {
 			out = append(out, slot{start, end, text})
 		}
 	}

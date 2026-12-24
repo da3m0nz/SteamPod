@@ -156,13 +156,88 @@ def restore(root):
         todo.append((backup,p))
     for backup,p in todo:os.replace(backup,p)
     (folder/'manifest.json').unlink()
+    (folder/'translation.json').unlink(missing_ok=True)
     folder.rmdir()
     return {'restored':True}
+
+
+def revise(root,folder,op,q,invoke,inputs):
+    """Rebuild from originals in a sandbox and retain the original backups."""
+    import tempfile
+    fp=op.startswith('fp')
+    inventory=folder/('manifest.json' if fp else 'inventory.json')
+    receipt=folder/'translation.json'
+    check(folder.resolve()==folder and inventory.resolve()==inventory and receipt.resolve()==receipt)
+    original=inventory.read_bytes()
+    meta=json.loads(original)
+    items=[[rel,*v] for rel,v in meta.items()] if fp else meta
+    sources={}
+    for i,(rel,old,new) in enumerate(items):
+        p=root/rel
+        check(p.resolve()==p and p.is_relative_to(root) and '..' not in Path(rel).parts)
+        if fp:check(p.name.lower() in ('common.idx','common.dat','localizations.idx','localizations.dat'))
+        elif old:check(p.suffix.lower() in ('.assets','.bundle','.unity3d'))
+        else:check(p.name=='SteamPod_P.pak' and p.parent.name=='~mods')
+        check(digest(p)==new,'فایل بازی تغییر کرده است. ویرایش متوقف شد.')
+        if old:
+            bak=folder/(p.name+'.bak' if fp else f'{i}.bak')
+            check(bak.resolve()==bak and digest(bak)==old,'پشتیبان معتبر نیست.')
+            sources[p]=bak
+    previous=receipt.read_bytes() if receipt.exists() else None
+    tracked=json.loads(previous) if previous else {}
+    with tempfile.TemporaryDirectory(dir=root,prefix='.steampod-edit-') as tmp:
+        stage=Path(tmp)/'game'
+        stage.mkdir()
+        for p in (sources if fp else inputs()):
+            check(p.resolve()==p and p.is_relative_to(root))
+            dest=stage/p.relative_to(root)
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            src=sources.get(p,p)
+            try:os.link(src,dest)
+            except OSError:shutil.copyfile(src,dest)
+        prefix='fp' if fp else 'arc'
+        if op.endswith('read'):
+            info=invoke(stage,prefix+'read',{})
+            info.update(tracked)
+            info['revision']=hashlib.sha256(original).hexdigest()
+            return info
+        check(q['revision']==hashlib.sha256(original).hexdigest())
+        invoke(stage,prefix+'apply',q)
+        staged=json.loads((stage/folder.name/inventory.name).read_bytes())
+        rebuilt={k:v[1] for k,v in staged.items()} if fp else {k:v for k,_,v in staged}
+        check(set(rebuilt)=={x[0] for x in items})
+        moved=[]
+        try:
+            for i,(rel,old,new) in enumerate(items):
+                p=root/rel
+                check(digest(p)==new and digest(stage/rel)==rebuilt[rel])
+                if rebuilt[rel]==new:continue
+                saved=Path(tmp)/str(i)
+                os.replace(p,saved)
+                moved.append((saved,p))
+                os.replace(stage/rel,p)
+                if fp:meta[rel][1]=rebuilt[rel]
+                else:meta[i][2]=rebuilt[rel]
+            check(inventory.read_bytes()==original)
+            updated=Path(tmp)/'inventory'
+            updated.write_text(json.dumps(meta),'utf-8')
+            if q.get('cache'):
+                note=Path(tmp)/'cache'
+                note.write_text(json.dumps({'cache':q['cache']}),'utf-8')
+                os.replace(note,receipt)
+            os.replace(updated,inventory)
+        except Exception:
+            for saved,p in reversed(moved):os.replace(saved,p)
+            if previous is None:receipt.unlink(missing_ok=True)
+            else:receipt.write_bytes(previous)
+            raise
+    return {'updated':len(moved)}
 
 def run(root,op,q):
     root=root.resolve()
     folder=root/'.steampod-frost'
     check(not folder.is_symlink() and folder.resolve().is_relative_to(root))
+    if op in ('fpeditread','fpeditwrite'):return revise(root,folder,op,q,run,None)
     if op=='fpundo':return restore(root)
     check(not folder.exists(),'ابتدا نسخهٔ قبلی را بازگردان')
     paths=archives(root)
@@ -199,6 +274,7 @@ def run(root,op,q):
         folder.mkdir()
         (folder/'manifest.json').write_text(json.dumps(manifest))
         try:
+            if q.get('cache'):(folder/'translation.json').write_text(json.dumps({'cache':q['cache']}))
             for p in files:
                 os.replace(p,folder/(p.name+'.bak'))
                 os.replace(tmp/p.name,p)

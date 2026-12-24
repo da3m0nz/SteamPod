@@ -74,3 +74,29 @@ func TestGameMemory(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+func TestEditResource(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "intro.srt")
+	orig := []byte("1\n00:00:00,000 --> 00:00:02,000\nCoal\n")
+	os.WriteFile(p, orig, 0600)
+	out, _ := patchSlots(orig, ".srt", []string{"زغال‌سنگ"})
+	if _, err := change(p, "apply", hash(orig), out); err != nil {
+		t.Fatal(err)
+	}
+	r, err := editResource(p, ".srt", nil, "")
+	if err != nil || r.(map[string]any)["values"].([]string)[0] != "زغال‌سنگ" {
+		t.Fatal(err)
+	}
+	if _, err = editResource(p, ".srt", []string{"زغال"}, hash(out)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = editResource(p, ".srt", []string{"سنگ"}, hash(out)); err == nil {
+		t.Fatal("stale update")
+	}
+	if _, err = change(p, "restore", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if string(b) != string(orig) {
+		t.Fatal("original changed")
+	}
+}
